@@ -1,0 +1,627 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-06T16:46:19.541063+00:00",
+  "title": "Design System: UpHype",
+  "extensions": {
+    "colorMeta": {
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#0B0B0C",
+        "tonalRamp": [
+          "#252527",
+          "#3E3E42",
+          "#56565C",
+          "#6E6E77",
+          "#8F8F98",
+          "#B0B0B5",
+          "#D0D0D3",
+          "#F2F2F3"
+        ]
+      },
+      "volt": {
+        "role": "primary",
+        "displayName": "Volt",
+        "canonical": "#D7FF3D",
+        "tonalRamp": [
+          "#353F0E",
+          "#5B6E11",
+          "#84A210",
+          "#B0DB0A",
+          "#D1FC2C",
+          "#D9F570",
+          "#E6F4AE",
+          "#F7FAEA"
+        ]
+      },
+      "volt-pressed": {
+        "role": "primary",
+        "displayName": "Volt Pressed",
+        "canonical": "#C2EB24",
+        "tonalRamp": [
+          "#323B12",
+          "#576619",
+          "#7D961C",
+          "#A6CA1C",
+          "#C7EB3D",
+          "#D3EA7B",
+          "#E2EEB4",
+          "#F6F9EB"
+        ]
+      },
+      "night-surface": {
+        "role": "neutral",
+        "displayName": "Night Surface",
+        "canonical": "#1A1A1E",
+        "tonalRamp": [
+          "#252528",
+          "#3C3C43",
+          "#54545E",
+          "#6B6B7A",
+          "#8C8C9B",
+          "#AEAEB7",
+          "#CFCFD4",
+          "#F2F2F3"
+        ]
+      },
+      "night-surface-raised": {
+        "role": "neutral",
+        "displayName": "Night Surface Raised",
+        "canonical": "#26262B",
+        "tonalRamp": [
+          "#252528",
+          "#3D3D43",
+          "#55555E",
+          "#6C6C79",
+          "#8D8D9A",
+          "#AEAEB7",
+          "#CFCFD3",
+          "#F2F2F3"
+        ]
+      },
+      "night-separator": {
+        "role": "neutral",
+        "displayName": "Night Separator",
+        "canonical": "#34343A",
+        "tonalRamp": [
+          "#252528",
+          "#3D3D42",
+          "#55555D",
+          "#6D6D78",
+          "#8E8E9A",
+          "#AFAFB6",
+          "#CFCFD3",
+          "#F2F2F3"
+        ]
+      },
+      "night-text": {
+        "role": "neutral",
+        "displayName": "Night Text",
+        "canonical": "#F7F5F0",
+        "tonalRamp": [
+          "#2E291F",
+          "#4E4632",
+          "#706343",
+          "#938053",
+          "#B4A174",
+          "#C7BB9E",
+          "#DCD6C7",
+          "#F5F3F0"
+        ]
+      },
+      "night-text-secondary": {
+        "role": "neutral",
+        "displayName": "Night Text Secondary",
+        "canonical": "#B4B1AA",
+        "tonalRamp": [
+          "#282725",
+          "#43413D",
+          "#5E5B55",
+          "#79756C",
+          "#9A978D",
+          "#B7B4AE",
+          "#D3D2CF",
+          "#F3F2F2"
+        ]
+      },
+      "night-text-tertiary": {
+        "role": "neutral",
+        "displayName": "Night Text Tertiary",
+        "canonical": "#97938C",
+        "tonalRamp": [
+          "#272725",
+          "#42403D",
+          "#5D5A56",
+          "#78746E",
+          "#99958F",
+          "#B6B3AF",
+          "#D3D2CF",
+          "#F3F2F2"
+        ]
+      },
+      "night-success": {
+        "role": "success",
+        "displayName": "Night Success",
+        "canonical": "#7FE3B5",
+        "tonalRamp": [
+          "#173628",
+          "#225E42",
+          "#2A885D",
+          "#30B678",
+          "#51D799",
+          "#88DDB6",
+          "#BBE7D3",
+          "#EDF7F3"
+        ]
+      },
+      "night-danger": {
+        "role": "danger",
+        "displayName": "Night Danger",
+        "canonical": "#FF6B57",
+        "tonalRamp": [
+          "#3F140E",
+          "#6E1C11",
+          "#A22110",
+          "#DB230A",
+          "#FC452C",
+          "#F58070",
+          "#F4B7AE",
+          "#FAECEA"
+        ]
+      },
+      "day-paper": {
+        "role": "neutral",
+        "displayName": "Daylight Paper",
+        "canonical": "#F2F2EE",
+        "tonalRamp": [
+          "#2A2A23",
+          "#46463A",
+          "#63634F",
+          "#818165",
+          "#A2A286",
+          "#BBBBAA",
+          "#D6D6CC",
+          "#F3F3F1"
+        ]
+      },
+      "day-surface": {
+        "role": "neutral",
+        "displayName": "Daylight Surface",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "#262626",
+          "#404040",
+          "#595959",
+          "#737373",
+          "#949494",
+          "#B2B2B2",
+          "#D1D1D1",
+          "#F2F2F2"
+        ]
+      },
+      "day-surface-raised": {
+        "role": "neutral",
+        "displayName": "Daylight Raised",
+        "canonical": "#EAEAE4",
+        "tonalRamp": [
+          "#292923",
+          "#46463A",
+          "#626250",
+          "#808066",
+          "#A1A187",
+          "#BBBBAA",
+          "#D5D5CD",
+          "#F3F3F1"
+        ]
+      },
+      "day-separator": {
+        "role": "neutral",
+        "displayName": "Daylight Separator",
+        "canonical": "#E1E1DA",
+        "tonalRamp": [
+          "#292924",
+          "#45453B",
+          "#616152",
+          "#7E7E68",
+          "#9F9F89",
+          "#B9B9AC",
+          "#D5D5CD",
+          "#F3F3F1"
+        ]
+      },
+      "day-text-secondary": {
+        "role": "neutral",
+        "displayName": "Daylight Text Secondary",
+        "canonical": "#56574F",
+        "tonalRamp": [
+          "#272725",
+          "#41423E",
+          "#5C5D56",
+          "#77786E",
+          "#98998F",
+          "#B5B6AF",
+          "#D2D3CF",
+          "#F3F3F2"
+        ]
+      },
+      "day-text-tertiary": {
+        "role": "neutral",
+        "displayName": "Daylight Text Tertiary",
+        "canonical": "#65665E",
+        "tonalRamp": [
+          "#272725",
+          "#41423E",
+          "#5B5C56",
+          "#76776E",
+          "#979890",
+          "#B5B5B0",
+          "#D2D3D0",
+          "#F2F3F2"
+        ]
+      },
+      "day-success": {
+        "role": "success",
+        "displayName": "Daylight Success",
+        "canonical": "#1F6E46",
+        "tonalRamp": [
+          "#193426",
+          "#265A3F",
+          "#308259",
+          "#38AD72",
+          "#5ACE93",
+          "#8DD8B2",
+          "#BEE5D1",
+          "#EEF7F2"
+        ]
+      },
+      "day-danger": {
+        "role": "danger",
+        "displayName": "Daylight Danger",
+        "canonical": "#C4361F",
+        "tonalRamp": [
+          "#381914",
+          "#62271E",
+          "#8E3324",
+          "#BF3C27",
+          "#E05D48",
+          "#E39082",
+          "#EABFB8",
+          "#F8EEEC"
+        ]
+      },
+      "pop-lilac": {
+        "role": "secondary",
+        "displayName": "Lilac (Math)",
+        "canonical": "#B8A4FF",
+        "tonalRamp": [
+          "#190E3F",
+          "#26116E",
+          "#3010A2",
+          "#380ADB",
+          "#592CFC",
+          "#8D70F5",
+          "#BEAEF4",
+          "#EEEAFA"
+        ]
+      },
+      "pop-coral": {
+        "role": "secondary",
+        "displayName": "Coral (Memory)",
+        "canonical": "#FF8A66",
+        "tonalRamp": [
+          "#3F190E",
+          "#6E2711",
+          "#A23310",
+          "#DB3B0A",
+          "#FC5D2C",
+          "#F58F70",
+          "#F4BFAE",
+          "#FAEEEA"
+        ]
+      },
+      "pop-sky": {
+        "role": "secondary",
+        "displayName": "Sky (Sequence)",
+        "canonical": "#7CCBFF",
+        "tonalRamp": [
+          "#0E2B3F",
+          "#11496E",
+          "#1068A2",
+          "#0A88DB",
+          "#2CA9FC",
+          "#70C0F5",
+          "#AED8F4",
+          "#EAF4FA"
+        ]
+      },
+      "pop-bubble": {
+        "role": "secondary",
+        "displayName": "Bubblegum (Affirmations)",
+        "canonical": "#FF9ED6",
+        "tonalRamp": [
+          "#3F0E2A",
+          "#6E1147",
+          "#A21065",
+          "#DB0A83",
+          "#FC2CA4",
+          "#F570BD",
+          "#F4AED6",
+          "#FAEAF4"
+        ]
+      },
+      "pop-mint": {
+        "role": "secondary",
+        "displayName": "Mint (Shake)",
+        "canonical": "#7FE3B5",
+        "tonalRamp": [
+          "#173628",
+          "#225E42",
+          "#2A885D",
+          "#30B678",
+          "#51D799",
+          "#88DDB6",
+          "#BBE7D3",
+          "#EDF7F3"
+        ]
+      },
+      "pop-sun": {
+        "role": "secondary",
+        "displayName": "Sun (Colors)",
+        "canonical": "#FFD25E",
+        "tonalRamp": [
+          "#3F310E",
+          "#6E5411",
+          "#A27A10",
+          "#DBA10A",
+          "#FCC22C",
+          "#F5D070",
+          "#F4E0AE",
+          "#FAF6EA"
+        ]
+      },
+      "pop-peach": {
+        "role": "secondary",
+        "displayName": "Peach (Unscramble)",
+        "canonical": "#FFC59E",
+        "tonalRamp": [
+          "#3F210E",
+          "#6E3711",
+          "#A24B10",
+          "#DB5E0A",
+          "#FC7F2C",
+          "#F5A670",
+          "#F4CAAE",
+          "#FAF1EA"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Screen titles and the next-alarm hero."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section headers, puzzle instructions."
+      },
+      "tile-label": {
+        "displayName": "Tile Label",
+        "purpose": "Puzzle picker tile names, ink on pop."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Row titles, card labels, toasts."
+      },
+      "button": {
+        "displayName": "Button",
+        "purpose": "Every button and text action."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running copy, inputs."
+      },
+      "subheadline": {
+        "displayName": "Subheadline",
+        "purpose": "Metadata, hints, dates."
+      },
+      "footnote": {
+        "displayName": "Footnote",
+        "purpose": "Chips, day letters, captions; the 13pt floor."
+      },
+      "numeral-light": {
+        "displayName": "Numerals, light",
+        "purpose": "Times on planning screens (cards 40, wheel 44, world clock 56, stopwatch 64)."
+      },
+      "numeral-heavy": {
+        "displayName": "Numerals, heavy",
+        "purpose": "Waking screens only (ringing 104, snoozed 72, math 52, keys 32)."
+      }
+    },
+    "shadows": [
+      {
+        "name": "daylight-lift",
+        "value": "0px 1px 2px rgba(11, 11, 12, 0.06), 0px 6px 18px rgba(11, 11, 12, 0.05)",
+        "purpose": "Cards, groups and tiles in light mode only."
+      },
+      {
+        "name": "sheet-scrim",
+        "value": "rgba(0, 0, 0, 0.55)",
+        "purpose": "Backdrop behind bottom sheets."
+      }
+    ],
+    "motion": [
+      {
+        "name": "snappy",
+        "value": "spring(damping 22, stiffness 420, mass 1)",
+        "purpose": "Toggles, chips."
+      },
+      {
+        "name": "bouncy",
+        "value": "spring(damping 12, stiffness 320, mass 1)",
+        "purpose": "Press squish (scale 0.95), tile select, mascot pop."
+      },
+      {
+        "name": "standard",
+        "value": "spring(damping 24, stiffness 200, mass 1)",
+        "purpose": "List insert/remove and layout changes."
+      },
+      {
+        "name": "toggle",
+        "value": "timing 180ms",
+        "purpose": "Toggle track and thumb."
+      },
+      {
+        "name": "pulse",
+        "value": "900ms",
+        "purpose": "Ringing Volt blob."
+      },
+      {
+        "name": "reduce-motion",
+        "value": "crossfade / no scale",
+        "purpose": "Replaces bounce, shake and slide when Reduce Motion is on."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact-card",
+        "value": "card inner width < 330pt × text scale",
+        "purpose": "Alarm card stacks the weekday row under the time."
+      },
+      {
+        "name": "content-max",
+        "value": "560px",
+        "purpose": "Content column cap on tablets and foldables."
+      },
+      {
+        "name": "landscape",
+        "value": "width > height",
+        "purpose": "Ringing screen goes side by side; sequence puzzle gains columns."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary-night",
+      "description": "The one main action per screen: Volt capsule, ink label (inverts to ink/Volt in Daylight).",
+      "html": "<button class=\"ds-btn-primary\">Solve to stop</button>",
+      "css": ".ds-btn-primary{background:#D7FF3D;color:#0B0B0C;height:50px;padding:0 20px;min-width:240px;border:none;border-radius:999px;font:600 16px/21px -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif;cursor:pointer;transition:transform .18s cubic-bezier(.34,1.56,.64,1),background .15s}.ds-btn-primary:hover{background:#C2EB24}.ds-btn-primary:active{transform:scale(.95)}.ds-btn-primary:focus-visible{outline:3px solid #F7F5F0;outline-offset:3px}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Snooze, Done, Lap: raised-surface capsule.",
+      "html": "<button class=\"ds-btn-secondary\">Snooze · 9 min (3 left)</button>",
+      "css": ".ds-btn-secondary{background:#26262B;color:#F7F5F0;height:50px;padding:0 20px;min-width:240px;border:none;border-radius:999px;font:600 16px/21px -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif;cursor:pointer;transition:transform .18s cubic-bezier(.34,1.56,.64,1)}.ds-btn-secondary:hover{background:#303036}.ds-btn-secondary:active{transform:scale(.95)}.ds-btn-secondary:focus-visible{outline:3px solid #D7FF3D;outline-offset:3px}"
+    },
+    {
+      "name": "Alarm Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Light numerals, weekday dots, Volt toggle, puzzle chip.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-top\"><span class=\"ds-card-time\">5:00<small>am</small></span><span class=\"ds-card-days\"><i>S</i><i>M</i><i class=\"on\">T</i><i>W</i><i class=\"on\">T</i><i class=\"on\">F</i><i class=\"on\">S</i></span><span class=\"ds-card-toggle\"><b></b></span></div><span class=\"ds-card-chip\"><em style=\"background:#FF8A66\"></em><em style=\"background:#FF9ED6\"></em><em style=\"background:#FFD25E\"></em>Mix · medium</span></div>",
+      "css": ".ds-card{background:#1A1A1E;border-radius:28px;padding:16px 20px;display:flex;flex-direction:column;gap:8px;width:360px;font-family:-apple-system, 'SF Pro Text', Inter, system-ui, sans-serif;color:#F7F5F0}.ds-card-top{display:flex;align-items:center;gap:16px}.ds-card-time{font:300 40px/46px -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.4px}.ds-card-time small{font:400 14px -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif;color:#B4B1AA;margin-left:6px}.ds-card-days{display:flex;gap:5px;flex:1;font:500 13px -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif;color:#97938C}.ds-card-days i{font-style:normal;position:relative}.ds-card-days i.on{color:#D7FF3D;font-weight:700}.ds-card-days i.on::before{content:'';position:absolute;top:-7px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:2px;background:#D7FF3D}.ds-card-toggle{width:50px;height:28px;border-radius:14px;background:#D7FF3D;display:flex;align-items:center;justify-content:flex-end;padding:0 4px;box-sizing:border-box}.ds-card-toggle b{width:20px;height:20px;border-radius:10px;background:#0B0B0C}.ds-card-chip{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:999px;background:#26262B;font:500 13px -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif}.ds-card-chip em{width:8px;height:8px;border-radius:4px;margin-right:-3px}"
+    },
+    {
+      "name": "Puzzle Chip",
+      "kind": "chip",
+      "refersTo": "puzzle-chip",
+      "description": "One puzzle: pop fill, glyph, ink label. Colour always travels with the name.",
+      "html": "<span class=\"ds-chip-puzzle\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 100 100\"><rect x=\"8\" y=\"8\" width=\"52\" height=\"52\" rx=\"14\" fill=\"#fff\" stroke=\"#0B0B0C\" stroke-width=\"7\"/><path d=\"M34 20v28M20 34h28\" stroke=\"#0B0B0C\" stroke-width=\"7\" stroke-linecap=\"round\"/><rect x=\"42\" y=\"42\" width=\"50\" height=\"50\" rx=\"14\" fill=\"#D7FF3D\" stroke=\"#0B0B0C\" stroke-width=\"7\"/><path d=\"M55 60h24M55 74h24\" stroke=\"#0B0B0C\" stroke-width=\"7\" stroke-linecap=\"round\"/></svg>Math · medium</span>",
+      "css": ".ds-chip-puzzle{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:999px;background:#B8A4FF;color:#0B0B0C;font:500 13px/17px -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif}"
+    },
+    {
+      "name": "Choice Chip",
+      "kind": "chip",
+      "refersTo": "choice-chip",
+      "description": "Tone, volume, difficulty: selected inverts to a light fill.",
+      "html": "<div class=\"ds-chips\"><button class=\"ds-chip\">Easy</button><button class=\"ds-chip is-on\">Medium</button><button class=\"ds-chip\">Hard</button></div>",
+      "css": ".ds-chips{display:flex;gap:8px}.ds-chip{height:44px;padding:0 16px;border:none;border-radius:999px;background:#26262B;color:#F7F5F0;font:500 13px -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif;cursor:pointer;transition:transform .15s}.ds-chip:active{transform:scale(.95)}.ds-chip.is-on{background:#F7F5F0;color:#0B0B0C}.ds-chip:focus-visible{outline:3px solid #D7FF3D;outline-offset:2px}"
+    },
+    {
+      "name": "Puzzle Picker Tile",
+      "kind": "custom",
+      "refersTo": "puzzle-tile",
+      "description": "The sticker: pop fill, name, blurb, tilted glyph; selected gets a Volt ring and ink check.",
+      "html": "<div class=\"ds-tile-ring\"><div class=\"ds-tile\"><strong>Sequence</strong><span>tap 1 → n</span><svg class=\"ds-tile-art\" width=\"34\" height=\"34\" viewBox=\"0 0 100 100\"><circle cx=\"22\" cy=\"38\" r=\"15\" fill=\"#fff\" stroke=\"#0B0B0C\" stroke-width=\"7\"/><circle cx=\"50\" cy=\"50\" r=\"15\" fill=\"#fff\" stroke=\"#0B0B0C\" stroke-width=\"7\"/><circle cx=\"78\" cy=\"62\" r=\"15\" fill=\"#D7FF3D\" stroke=\"#0B0B0C\" stroke-width=\"7\"/></svg><i class=\"ds-tile-check\">✓</i></div></div>",
+      "css": ".ds-tile-ring{display:inline-block;border:3px solid #D7FF3D;border-radius:34px;padding:3px}.ds-tile{position:relative;width:160px;min-height:100px;box-sizing:border-box;padding:16px;border-radius:28px;background:#7CCBFF;color:#0B0B0C;display:flex;flex-direction:column;gap:4px;font-family:-apple-system, 'SF Pro Text', Inter, system-ui, sans-serif}.ds-tile strong{font:700 17px/21px -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif}.ds-tile span{font:500 13px/17px -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif}.ds-tile-art{align-self:flex-end;margin-top:8px;transform:rotate(-6deg)}.ds-tile-check{position:absolute;top:12px;right:12px;width:28px;height:28px;border-radius:14px;background:#0B0B0C;color:#D7FF3D;font-style:normal;font-weight:700;display:flex;align-items:center;justify-content:center}"
+    },
+    {
+      "name": "Puzzle Keypad Key",
+      "kind": "button",
+      "refersTo": "puzzle-key",
+      "description": "Heavy rounded numerals on raised squares; submit key is Volt.",
+      "html": "<div class=\"ds-keys\"><button class=\"ds-key\">7</button><button class=\"ds-key\">8</button><button class=\"ds-key ds-key-ok\">✓</button></div>",
+      "css": ".ds-keys{display:grid;grid-template-columns:repeat(3,96px);gap:12px}.ds-key{height:72px;border:none;border-radius:12px;background:#26262B;color:#F7F5F0;font:700 32px ui-rounded, 'SF Pro Rounded', Inter, system-ui, sans-serif;font-variant-numeric:tabular-nums;cursor:pointer;transition:transform .15s}.ds-key:active{transform:scale(.94)}.ds-key-ok{background:#D7FF3D;color:#0B0B0C}"
+    },
+    {
+      "name": "Tab Bar",
+      "kind": "nav",
+      "description": "Four labelled tabs on the canvas; active in primary text.",
+      "html": "<nav class=\"ds-tabs\"><a class=\"is-on\"><svg width=\"26\" height=\"26\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><circle cx=\"12\" cy=\"13\" r=\"7.5\"/><path d=\"M12 9.5V13l2.2 1.6\"/></svg>Alarm</a><a><svg width=\"26\" height=\"26\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M3.5 12h17\"/></svg>World clock</a><a><svg width=\"26\" height=\"26\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15.5\" rx=\"3\"/><path d=\"M3.5 10h17\"/></svg>Calendar</a><a><svg width=\"26\" height=\"26\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"12\" cy=\"13.5\" r=\"7.5\"/><path d=\"M10 2.5h4\"/></svg>Stopwatch</a></nav>",
+      "css": ".ds-tabs{display:flex;background:#0B0B0C;border-top:1px solid #34343A;padding:4px 0 8px;width:390px}.ds-tabs a{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;color:#B4B1AA;font:600 13px -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif;text-decoration:none;cursor:pointer}.ds-tabs a.is-on{color:#F7F5F0}.ds-tabs a:hover{color:#F7F5F0}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Nightstand Sticker Book",
+    "overview": "UpHype lives on a nightstand in a dark room. The canvas is ink black and quiet, so setting an alarm at 11 PM never blasts light into tired eyes. The colour arrives as stickers: each puzzle owns one bright pop colour and a little hand-drawn glyph, and those stickers are what you peel off in the morning to prove you're awake. Between the two sits one lime accent, Volt, that marks the single thing to do or look at.\n\nThe personality is confident, playful and never cheap: Gen Z energy held together by strict rhythm, readable numerals and restraint. Shapes are big and soft (28px continuous corners), presses squish with a spring and a haptic, and copy can wink while button labels stay plain (\"Solve to stop\"). The system is dark-first; light mode (\"Daylight\") is a paper-and-ink inversion in which ink carries the brand and Volt only ever sits inside ink.\n\nScreens split into two moods. Planning screens (alarm list, editor, calendar, world clock, stopwatch) are calm Operate surfaces: light-weight numerals, neutral cards, colour only in puzzle chips. Waking screens (ringing, puzzle, good morning) are always dark and loud: heavy rounded digits, a Volt blob, full-bleed pop tiles, sized for a groggy thumb.",
+    "keyCharacteristics": [
+      "Ink-black canvas with one accent (Volt); pop colours only on puzzle tiles, chips and stickers.",
+      "Every puzzle kind owns one pop colour everywhere it appears, always paired with its name and glyph.",
+      "Light (300) numerals for planning, heavy rounded numerals for waking.",
+      "Big continuous corners, capsule buttons, squish-on-press with haptics.",
+      "Flat in the dark; soft two-layer shadow in Daylight. No outlines, gradients or glow.",
+      "Night comfort: the app is forced dark from 9 PM to 7 AM; the ringing flow is always dark."
+    ],
+    "rules": [
+      {
+        "name": "The One Volt Rule",
+        "body": "One Volt element per screen region. Volt marks the thing to do or look at; two of them means neither is.",
+        "section": "colors"
+      },
+      {
+        "name": "The Sticker Ownership Rule",
+        "body": "A pop colour belongs to its puzzle on every screen (picker tile, alarm chip, calendar dot, puzzle header) and is never used for anything else. It always travels with the puzzle's name and glyph, so colour is never the only cue.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ink Inside Rule",
+        "body": "In Daylight, Volt is only ever drawn inside ink (button fill, toggle, selected day); accents that would be Volt text become ink semibold.",
+        "section": "colors"
+      },
+      {
+        "name": "The 13 Floor Rule",
+        "body": "Nothing is smaller than 13pt (footnote). Text follows the system text size: display faces cap at 1.4x, numerals at 1.3x, body at 2.4x, and layouts restructure rather than truncate.",
+        "section": "typography"
+      },
+      {
+        "name": "The Weight Means Mood Rule",
+        "body": "Light numerals on planning screens, heavy numerals only on waking screens. Never a heavy time on the alarm list.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tone Not Shadow Rule",
+        "body": "In dark mode, separation is tonal only. No shadows, glows or outlines on night surfaces.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use exactly one Volt element per screen region, and use `accentFill` / `onAccentFill` so it inverts correctly in Daylight.",
+      "Do pair every pop colour with its puzzle's name and glyph, and keep each colour bound to its own puzzle.",
+      "Do use light (300) numerals on planning screens and heavy rounded numerals only on ringing and puzzle screens.",
+      "Do keep text at 13pt or above and let it scale, restructuring the layout (stacking the weekday row, resizing tiles) instead of truncating.",
+      "Do give every tappable thing a 44pt / 48dp hit area and a squish plus haptic.",
+      "Do keep the ringing, puzzle and good-morning screens dark regardless of system or time."
+    ],
+    "donts": [
+      "Don't use gradients, glassmorphism, neon glow, outlines or hard shadows on UI surfaces; no shadows at all in dark mode.",
+      "Don't put Volt text or bare Volt fills on light backgrounds.",
+      "Don't use a pop colour for anything other than its puzzle, or show it without the puzzle's name.",
+      "Don't use emoji as icons; icons are drawn in the rounded 2px stroke set.",
+      "Don't put large Volt or white fills on planning screens at night; big Volt belongs to the ringing screen.",
+      "Don't add a second primary button to a screen."
+    ]
+  }
+}

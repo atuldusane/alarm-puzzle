@@ -1,0 +1,425 @@
+import {
+  COLOR_NAMES,
+  DIFFICULTIES,
+  makeColors,
+  makeScramble,
+  PuzzleKind,
+  ShakeDetector,
+  shakeTarget,
+  WORDS,
+  Difficulty,
+  PuzzleSession,
+  SnoozePolicy,
+  createRng,
+  makeMath,
+  makePattern,
+  makePuzzle,
+  makeSequence,
+  mathAnswer,
+  mathPrompt,
+  mathSpoken,
+  makeConfig,
+  phraseMatches,
+  patternLitCount,
+  AFFIRMATIONS_PER_TURN,
+  ROUNDS_MAX,
+  ROUNDS_MIN,
+  affirmationsPerRound,
+  nextKind,
+  normalizeKinds,
+  PHRASES,
+} from './puzzleKit';
+
+describe('math generator', () => {
+  it.each(DIFFICULTIES)('answers are correct, non-negative and short (%s)', (d) => {
+    const rng = createRng(42);
+    for (let i = 0; i < 500; i++) {
+      const p = makeMath(d, rng);
+      const expected = p.op === 'add' ? p.lhs + p.rhs : p.op === 'subtract' ? p.lhs - p.rhs : p.lhs * p.rhs;
+      expect(mathAnswer(p)).toBe(expected);
+      expect(mathAnswer(p)).toBeGreaterThanOrEqual(0);
+      expect(mathAnswer(p)).toBeLessThan(1000);
+    }
+  });
+
+  it('easy uses addition only', () => {
+    const rng = createRng(1);
+    for (let i = 0; i < 200; i++) expect(makeMath('easy', rng).op).toBe('add');
+  });
+
+  it('prompt and spoken text', () => {
+    expect(mathPrompt({ lhs: 27, rhs: 48, op: 'add' })).toBe('27 + 48');
+    expect(mathSpoken({ lhs: 27, rhs: 48, op: 'add' })).toBe('What is 27 plus 48?');
+    expect(mathPrompt({ lhs: 12, rhs: 4, op: 'multiply' })).toBe('12 × 4');
+  });
+});
+
+describe('grid generators', () => {
+  it.each(DIFFICULTIES)('sequence is a permutation of 1…n (%s)', (d) => {
+    const p = makeSequence(d, createRng(7));
+    const n = p.numbers.length;
+    expect([...p.numbers].sort((a, b) => a - b)).toEqual(Array.from({ length: n }, (_, i) => i + 1));
+    expect(p.columns).toBe(n === 9 ? 3 : 2);
+  });
+
+  it.each(DIFFICULTIES)('pattern lights distinct tiles inside the grid (%s)', (d) => {
+    const p = makePattern(d, createRng(9));
+    expect(p.lit.length).toBe(patternLitCount[d]);
+    expect(new Set(p.lit).size).toBe(p.lit.length);
+    expect(p.lit.every((t) => t >= 0 && t < p.tileCount)).toBe(true);
+    expect(p.tileCount).toBe(9);
+  });
+
+  it('seeded generation is deterministic', () => {
+    expect(makePuzzle('math', 'medium', createRng(123))).toEqual(makePuzzle('math', 'medium', createRng(123)));
+  });
+});
+
+describe('phrase', () => {
+  it('ignores case, spacing and punctuation', () => {
+    const phrase = 'today is my day';
+    expect(phraseMatches(phrase, 'Today is my day')).toBe(true);
+    expect(phraseMatches(phrase, '  today   is my day. ')).toBe(true);
+    expect(phraseMatches(phrase, 'today is my')).toBe(false);
+    expect(phraseMatches(phrase, 'today is my dya')).toBe(false);
+  });
+});
+
+describe('puzzle session', () => {
+  const session = (kind: PuzzleKind, d: Difficulty = 'medium', rounds = 2, voiceOver = false) =>
+    new PuzzleSession(makeConfig(kind, d, rounds), { screenReader: voiceOver, rng: createRng(5) });
+
+  it('solving all rounds finishes', () => {
+    const s = session('math');
+    if (s.puzzle.kind !== 'math') throw new Error('expected math');
+    expect(s.submitNumber(mathAnswer(s.puzzle.problem))).toBe('roundComplete');
+    expect(s.round).toBe(2);
+    if (s.puzzle.kind !== 'math') throw new Error('expected math');
+    expect(s.submitNumber(mathAnswer(s.puzzle.problem))).toBe('solved');
+    expect(s.isSolved).toBe(true);
+  });
+
+  it('wrong answer keeps the puzzle', () => {
+    const s = session('math');
+    const before = s.puzzle;
+    if (before.kind !== 'math') throw new Error();
+    expect(s.submitNumber(mathAnswer(before.problem) + 1)).toBe('wrong');
+    expect(s.puzzle).toBe(before);
+    expect(s.misses).toBe(1);
+  });
+
+  it('three misses ease up, same kind', () => {
+    const s = session('math', 'hard');
+    s.submitNumber(-1);
+    s.submitNumber(-1);
+    expect(s.submitNumber(-1)).toBe('easedUp');
+    expect(s.difficulty).toBe('medium');
+    expect(s.misses).toBe(0);
+    expect(s.puzzle.kind).toBe('math');
+  });
+
+  it('ease up stops at easy', () => {
+    const s = session('math', 'easy');
+    for (let i = 0; i < 3; i++) s.submitNumber(-1);
+    expect(s.difficulty).toBe('easy');
+  });
+
+  it('sequence taps in order; a wrong tap resets', () => {
+    const s = session('sequence', 'medium', 1);
+    if (s.puzzle.kind !== 'sequence') throw new Error();
+    const nums = s.puzzle.problem.numbers;
+    const idx = (n: number) => nums.indexOf(n);
+    expect(s.tap(idx(1))).toBe('progress');
+    expect(s.tap(idx(3))).toBe('wrong');
+    expect(s.tapped).toEqual([]);
+    let last = '';
+    for (let n = 1; n <= nums.length; n++) last = s.tap(idx(n));
+    expect(last).toBe('solved');
+  });
+
+  it('pattern taps in any order and ignores repeats', () => {
+    const s = session('pattern', 'medium', 1);
+    if (s.puzzle.kind !== 'pattern') throw new Error();
+    const p = s.puzzle.problem;
+    const lit = [...p.lit].sort((a, b) => b - a);
+    expect(s.tap(lit[0])).toBe('progress');
+    expect(s.tap(lit[0])).toBe('progress');
+    const wrongTile = Array.from({ length: p.tileCount }, (_, i) => i).find((t) => !p.lit.includes(t))!;
+    expect(s.tap(wrongTile)).toBe('wrong');
+    let last = '';
+    for (const t of lit) last = s.tap(t);
+    expect(last).toBe('solved');
+  });
+
+  it('affirmations: type each line in order; the last one finishes the round', () => {
+    const s = session('phrase', 'medium', 1);
+    if (s.puzzle.kind !== 'phrase') throw new Error();
+    const lines = s.puzzle.problem.phrases;
+    expect(lines).toHaveLength(5);
+    expect(s.submitText('nope')).toBe('wrong');
+    expect(s.submitText(lines[1])).toBe('wrong'); // out of order
+    for (let i = 0; i < 4; i++) expect(s.submitText(lines[i].toUpperCase())).toBe('progress');
+    expect(s.tapped).toHaveLength(4);
+    expect(s.submitText(lines[4])).toBe('solved');
+  });
+
+  it('at least 5 affirmations per alarm, whatever the rounds', () => {
+    for (let rounds = ROUNDS_MIN; rounds <= ROUNDS_MAX; rounds++) {
+      expect(affirmationsPerRound(rounds) * rounds).toBeGreaterThanOrEqual(AFFIRMATIONS_PER_TURN);
+    }
+    expect(affirmationsPerRound(1)).toBe(5);
+    expect(affirmationsPerRound(2)).toBe(3);
+    expect(affirmationsPerRound(5)).toBe(1);
+  });
+
+  it('affirmations never repeat within an alarm', () => {
+    for (const d of DIFFICULTIES) {
+      for (const rounds of [1, 2, 3, 5]) {
+        for (let seed = 1; seed <= 20; seed++) {
+          const s = new PuzzleSession(makeConfig('phrase', d, rounds), { rng: createRng(seed) });
+          const seen: string[] = [];
+          while (!s.isSolved) {
+            if (s.puzzle.kind !== 'phrase') throw new Error();
+            const line = s.puzzle.problem.phrases[s.tapped.length];
+            seen.push(line);
+            s.submitText(line);
+          }
+          expect(seen.length).toBeGreaterThanOrEqual(AFFIRMATIONS_PER_TURN);
+          expect(new Set(seen).size).toBe(seen.length);
+        }
+      }
+    }
+  });
+
+  it('affirmations: easing up keeps the lines already typed', () => {
+    const s = session('phrase', 'hard', 1);
+    if (s.puzzle.kind !== 'phrase') throw new Error();
+    const first = s.puzzle.problem.phrases;
+    s.submitText(first[0]);
+    s.submitText(first[1]);
+    for (let i = 0; i < PuzzleSession.missesBeforeEaseUp - 1; i++) expect(s.submitText('zzz')).toBe('wrong');
+    expect(s.submitText('zzz')).toBe('easedUp');
+    if (s.puzzle.kind !== 'phrase') throw new Error();
+    expect(s.tapped).toHaveLength(2);
+    expect(s.puzzle.problem.phrases.slice(0, 2)).toEqual(first.slice(0, 2));
+    expect(s.puzzle.problem.phrases).toHaveLength(5);
+    for (const line of s.puzzle.problem.phrases.slice(2)) expect(PHRASES.medium).toContain(line);
+  });
+
+  it('affirmation pools are first-person lines with enough variety', () => {
+    for (const d of DIFFICULTIES) {
+      expect(PHRASES[d].length).toBeGreaterThanOrEqual(10);
+      expect(new Set(PHRASES[d]).size).toBe(PHRASES[d].length);
+    }
+    for (const p of Object.values(PHRASES).flat()) {
+      expect(p).toMatch(/\b(i|my|mine|me)\b/);
+      expect(p).toMatch(/^[a-z ]+$/);
+    }
+  });
+
+  describe('several puzzles', () => {
+    const mixed: PuzzleKind[] = ['math', 'sequence', 'scramble'];
+
+    it('normalizes kinds: valid, unique, picker order, never empty', () => {
+      expect(normalizeKinds(['scramble', 'math', 'math', 'nope'])).toEqual(['math', 'scramble']);
+      expect(normalizeKinds([])).toEqual(['math']);
+      expect(makeConfig('shake', 'easy', 1).kinds).toEqual(['shake']);
+    });
+
+    it('every round of one alarm uses the same kind', () => {
+      for (const kind of mixed) {
+        const s = new PuzzleSession(makeConfig(mixed, 'easy', 4), { rng: createRng(7), kind });
+        for (let r = 0; r < 3; r++) {
+          expect(s.kind).toBe(kind);
+          expect(s.puzzle.kind).toBe(kind);
+          solveRound(s);
+        }
+      }
+    });
+
+    it('takes turns across rings, wrapping round', () => {
+      expect(nextKind(mixed, null)).toBe('math');
+      expect(nextKind(mixed, 'math')).toBe('sequence');
+      expect(nextKind(mixed, 'sequence')).toBe('scramble');
+      expect(nextKind(mixed, 'scramble')).toBe('math');
+      // Last one was removed from the alarm since: start again from the first.
+      expect(nextKind(mixed, 'shake')).toBe('math');
+      expect(nextKind(['colors'], 'colors')).toBe('colors');
+    });
+
+    it('defaults to the first kind; an unplayable choice moves to the next playable one', () => {
+      expect(new PuzzleSession(makeConfig(mixed, 'easy', 1)).kind).toBe('math');
+      const s = new PuzzleSession(makeConfig(['pattern', 'scramble'], 'easy', 1), { screenReader: true, kind: 'pattern' });
+      expect(s.kind).toBe('scramble');
+    });
+
+    it('screen reader drops visual-only kinds but keeps the rest', () => {
+      const s = new PuzzleSession(makeConfig(['pattern', 'colors', 'scramble'], 'easy', 1), { screenReader: true, rng: createRng(3) });
+      expect(s.kinds).toEqual(['scramble']);
+    });
+
+    it('easing up keeps the same kind', () => {
+      const s = new PuzzleSession(makeConfig(mixed, 'medium', 2), { rng: createRng(9) });
+      const kind = s.kind;
+      for (let i = 0; i < PuzzleSession.missesBeforeEaseUp; i++) missOnce(s);
+      expect(s.kind).toBe(kind);
+    });
+  });
+
+  it('screen reader users never get the memory puzzle', () => {
+    const s = session('pattern', 'medium', 2, true);
+    expect(s.kind).toBe('math');
+    expect(s.puzzle.kind).toBe('math');
+  });
+
+  it('screen reader users never get the colors puzzle', () => {
+    expect(session('colors', 'medium', 1, true).kind).toBe('math');
+  });
+
+  it('colors: tap the ink, not the word; a wrong tap resets', () => {
+    const s = session('colors', 'medium', 1);
+    if (s.puzzle.kind !== 'colors') throw new Error();
+    const { options, items } = s.puzzle.problem;
+    const inkAt = (k: number) => options.indexOf(items[k].ink);
+    const wordAt = (k: number) => options.indexOf(items[k].word);
+    expect(s.tap(inkAt(0))).toBe('progress');
+    expect(s.tap(wordAt(1))).toBe('wrong');
+    expect(s.tapped).toEqual([]);
+    let last = '';
+    for (let k = 0; k < items.length; k++) last = s.tap(inkAt(k));
+    expect(last).toBe('solved');
+  });
+
+  it('unscramble: spell the word; repeated letters are interchangeable', () => {
+    const s = new PuzzleSession(makeConfig('scramble', 'medium', 1), { rng: createRng(5) });
+    if (s.puzzle.kind !== 'scramble') throw new Error();
+    const { word, letters } = s.puzzle.problem;
+    const used = new Set<number>();
+    let last = '';
+    for (const ch of word) {
+      const i = letters.findIndex((l, j) => l === ch && !used.has(j));
+      used.add(i);
+      last = s.tap(i);
+    }
+    expect(last).toBe('solved');
+  });
+
+  it('unscramble: a wrong letter resets', () => {
+    const s = session('scramble', 'easy', 1);
+    if (s.puzzle.kind !== 'scramble') throw new Error();
+    const { word, letters } = s.puzzle.problem;
+    const wrong = letters.findIndex((l) => l !== word[0]);
+    expect(s.tap(wrong)).toBe('wrong');
+    expect(s.tapped).toEqual([]);
+  });
+
+  it('shake counts up to the target', () => {
+    const s = session('shake', 'easy', 2);
+    for (let i = 1; i < shakeTarget.easy; i++) expect(s.shake()).toBe('progress');
+    expect(s.shake()).toBe('roundComplete');
+    expect(s.shakes).toBe(0);
+  });
+
+  it('shake becomes math without an accelerometer', () => {
+    expect(new PuzzleSession(makeConfig('shake', 'easy', 1), { noMotion: true }).kind).toBe('math');
+  });
+
+  it('rounds are clamped to 1…5', () => {
+    expect(makeConfig('math', 'easy', 0).rounds).toBe(1);
+    expect(makeConfig('math', 'easy', 99).rounds).toBe(5);
+  });
+
+  it('ignores input after solved', () => {
+    const s = session('phrase', 'easy', 1);
+    if (s.puzzle.kind !== 'phrase') throw new Error();
+    for (const line of s.puzzle.problem.phrases) s.submitText(line);
+    expect(s.submitText(s.puzzle.problem.phrases[0])).toBe('wrong');
+  });
+});
+
+describe('new puzzle generators', () => {
+  it('colors: word never matches ink, ink is always a button', () => {
+    for (let seed = 1; seed <= 50; seed++) {
+      for (const d of DIFFICULTIES) {
+        const p = makeColors(d, createRng(seed));
+        expect(new Set(p.options).size).toBe(p.options.length);
+        expect(p.options.every((o) => (COLOR_NAMES as readonly string[]).includes(o))).toBe(true);
+        for (const it of p.items) {
+          expect(it.word).not.toBe(it.ink);
+          expect(p.options).toContain(it.ink);
+        }
+      }
+    }
+  });
+
+  it('scramble: letters are a real shuffle of the word', () => {
+    for (let seed = 1; seed <= 50; seed++) {
+      for (const d of DIFFICULTIES) {
+        const p = makeScramble(d, createRng(seed));
+        expect(WORDS[d]).toContain(p.word);
+        expect([...p.letters].sort().join('')).toBe([...p.word].sort().join(''));
+        expect(p.letters.join('')).not.toBe(p.word);
+      }
+    }
+  });
+
+  it('shake detector needs a real jolt and debounces', () => {
+    const d = new ShakeDetector();
+    expect(d.sample(0, 0, 1, 0)).toBe(false); // resting = 1g
+    expect(d.sample(2, 0, 1, 100)).toBe(true);
+    expect(d.sample(2, 0, 1, 150)).toBe(false); // too soon
+    expect(d.sample(2, 0, 1, 100 + ShakeDetector.minGapMs)).toBe(true);
+  });
+});
+
+describe('snooze policy', () => {
+  it('is finite', () => {
+    const s = new SnoozePolicy(3, 9);
+    expect(s.remaining).toBe(3);
+    expect([s.snooze(), s.snooze(), s.snooze(), s.snooze()]).toEqual([true, true, true, false]);
+    expect(s.canSnooze).toBe(false);
+    expect(s.remaining).toBe(0);
+  });
+
+  it('label shows remaining', () => {
+    const s = new SnoozePolicy(3, 9);
+    s.snooze();
+    expect(s.buttonLabel).toBe('Snooze · 9 min (2 left)');
+  });
+});
+
+/** Completes the current round of any tap/number/text puzzle kind. */
+function solveRound(s: PuzzleSession) {
+  const pz = s.puzzle;
+  if (pz.kind === 'math') return s.submitNumber(mathAnswer(pz.problem));
+  if (pz.kind === 'phrase') {
+    for (const line of pz.problem.phrases.slice(s.tapped.length)) s.submitText(line);
+    return;
+  }
+  if (pz.kind === 'sequence') {
+    for (let n = 1; n <= pz.problem.numbers.length; n++) s.tap(pz.problem.numbers.indexOf(n));
+    return;
+  }
+  if (pz.kind === 'scramble') {
+    const left = pz.problem.letters.map((l, i) => ({ l, i }));
+    for (const ch of pz.problem.word) {
+      const at = left.findIndex((x) => x.l === ch);
+      s.tap(left[at].i);
+      left.splice(at, 1);
+    }
+    return;
+  }
+  throw new Error(`solveRound: unsupported ${pz.kind}`);
+}
+
+/** One wrong answer for the current puzzle. */
+function missOnce(s: PuzzleSession) {
+  const pz = s.puzzle;
+  if (pz.kind === 'math') s.submitNumber(mathAnswer(pz.problem) + 1);
+  else if (pz.kind === 'phrase') s.submitText('zzz');
+  else if (pz.kind === 'sequence') s.tap(pz.problem.numbers.indexOf(pz.problem.numbers.length));
+  else if (pz.kind === 'scramble') {
+    const wrong = pz.problem.letters.findIndex((l) => l !== pz.problem.word[0]);
+    s.tap(wrong);
+  } else throw new Error(`missOnce: unsupported ${pz.kind}`);
+}

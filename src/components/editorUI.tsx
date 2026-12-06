@@ -1,0 +1,354 @@
+import { ReactNode } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import Svg, { Rect } from 'react-native-svg';
+import { DIFFICULTIES, Difficulty, difficultyTitle, kindTitle, PUZZLE_KINDS, PuzzleKind } from '@/puzzle/puzzleKit';
+import { useTheme } from '@/theme/theme';
+import { fixed, radius, size, space } from '@/theme/tokens';
+import { ChevronIcon } from './icons';
+import { haptic, lift, Squish, Toggle, Txt } from './primitives';
+import { CheckIcon, KindIcon, kindBlurb, kindColor } from './puzzleUI';
+
+// MARK: Section scaffolding
+
+export function Section({ title, hint, action, children }: { title: string; hint?: string; action?: ReactNode; children: ReactNode }) {
+  const { c } = useTheme();
+  return (
+    <View style={styles.section}>
+      <View style={styles.sectionHeader}>
+        <View style={{ flex: 1, gap: space.xxs }}>
+          <Txt variant="headline" accessibilityRole="header">{title}</Txt>
+          {hint ? <Txt variant="subheadline" color={c.textSecondary}>{hint}</Txt> : null}
+        </View>
+        {action}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+/** A `surface` group of rows, separated by hairlines. */
+export function Group({ children }: { children: ReactNode }) {
+  const { c, scheme } = useTheme();
+  const items = (Array.isArray(children) ? children : [children]).filter(Boolean);
+  return (
+    <View style={[styles.group, { backgroundColor: c.surface }, scheme === 'light' && lift]}>
+      {items.map((child, i) => (
+        <View key={i}>
+          {i > 0 && <View style={[styles.hairline, { backgroundColor: c.separator }]} />}
+          {child}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function Row({ title, detail, children }: { title: string; detail?: string; children: ReactNode }) {
+  const { c } = useTheme();
+  return (
+    <View style={styles.row}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Txt variant="headline">{title}</Txt>
+        {detail ? <Txt variant="subheadline" color={c.textSecondary}>{detail}</Txt> : null}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+export function ToggleRow({ title, detail, value, onChange }: { title: string; detail?: string; value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <Row title={title} detail={detail}>
+      <Toggle
+        value={value}
+        onValueChange={(v) => {
+          haptic.tick();
+          onChange(v);
+        }}
+        accessibilityLabel={title}
+      />
+    </Row>
+  );
+}
+
+/**
+ * A row that shows its current value and expands in place to edit it (progressive disclosure).
+ * Keeps the editor short: settings stay one line until you want them.
+ */
+export function Disclosure({
+  title,
+  summary,
+  summaryLabel,
+  open,
+  onToggle,
+  children,
+}: {
+  title: string;
+  summary: ReactNode;
+  /** Spoken current value when `summary` is not plain text. */
+  summaryLabel?: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const { c } = useTheme();
+  return (
+    <View>
+      <Pressable
+        onPress={() => {
+          haptic.tick();
+          onToggle();
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        accessibilityValue={{ text: summaryLabel ?? (typeof summary === 'string' ? summary : undefined) }}
+        accessibilityState={{ expanded: open }}
+        style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}
+      >
+        {/* A text summary reads as a sentence under the title; a visual one (the puzzle chip) sits on the right. */}
+        <View style={styles.rowText}>
+          <Txt variant="headline">{title}</Txt>
+          {typeof summary === 'string' ? <Txt variant="subheadline" color={c.textSecondary}>{summary}</Txt> : null}
+        </View>
+        {typeof summary !== 'string' ? <View style={styles.summary}>{summary}</View> : null}
+        <View style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }}>
+          <ChevronIcon color={c.textSecondary} size={18} />
+        </View>
+      </Pressable>
+      {open && (
+        <Animated.View entering={FadeIn.duration(180)} style={styles.panel}>
+          {children}
+        </Animated.View>
+      )}
+    </View>
+  );
+}
+
+// MARK: Chips
+
+export function Chip({ label, on, onPress, accessibilityLabel, fill }: { label: string; on: boolean; onPress: () => void; accessibilityLabel?: string; fill?: boolean }) {
+  const { c } = useTheme();
+  return (
+    <Squish
+      onPress={() => {
+        haptic.tick();
+        onPress();
+      }}
+      hapticOnPress={false}
+      accessibilityRole="radio"
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ checked: on, selected: on }}
+      hitSlop={4}
+      outerStyle={fill && styles.chipOuterFill}
+      style={[styles.chip, fill && styles.chipFill, { backgroundColor: on ? c.textPrimary : c.surfaceRaised }]}
+    >
+      <Txt variant="footnote" color={on ? c.bg : c.textPrimary} numberOfLines={1}>{label}</Txt>
+    </Squish>
+  );
+}
+
+export function ChipRow<T extends string | number>({
+  options,
+  value,
+  onChange,
+  label,
+  fill,
+}: {
+  options: { value: T; label: string; a11y?: string }[];
+  value: T;
+  onChange: (v: T) => void;
+  label: string;
+  /** Share one row equally instead of wrapping. */
+  fill?: boolean;
+}) {
+  return (
+    <View style={[styles.chips, fill && styles.chipsFill]} accessibilityRole="radiogroup" accessibilityLabel={label}>
+      {options.map((o) => (
+        <Chip key={String(o.value)} fill={fill} label={o.label} accessibilityLabel={o.a11y} on={o.value === value} onPress={() => onChange(o.value)} />
+      ))}
+    </View>
+  );
+}
+
+export function DifficultyChips({ value, onChange }: { value: Difficulty; onChange: (d: Difficulty) => void }) {
+  return <ChipRow fill label="Difficulty" value={value} onChange={onChange} options={DIFFICULTIES.map((d) => ({ value: d, label: difficultyTitle[d] }))} />;
+}
+
+// MARK: Stepper
+
+export function Stepper({
+  label,
+  value,
+  min,
+  max,
+  onChange,
+  format = String,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  onChange: (v: number) => void;
+  format?: (v: number) => string;
+}) {
+  const set = (v: number) => {
+    haptic.tick();
+    onChange(Math.min(max, Math.max(min, v)));
+  };
+  return (
+    <View
+      style={styles.stepper}
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={label}
+      accessibilityValue={{ text: format(value) }}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={(e) => set(value + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
+    >
+      <StepButton label="−" disabled={value <= min} onPress={() => set(value - 1)} />
+      <Txt variant="headline" style={styles.stepValue}>{format(value)}</Txt>
+      <StepButton label="+" disabled={value >= max} onPress={() => set(value + 1)} />
+    </View>
+  );
+}
+
+function StepButton({ label, onPress, disabled }: { label: string; onPress: () => void; disabled: boolean }) {
+  const { c } = useTheme();
+  return (
+    <Squish
+      onPress={onPress}
+      disabled={disabled}
+      hapticOnPress={false}
+      aria-hidden
+      style={[styles.stepBtn, { backgroundColor: c.surfaceRaised }]}
+    >
+      <Txt variant="button" style={{ fontSize: 20, lineHeight: 24 }}>{label}</Txt>
+    </Squish>
+  );
+}
+
+// MARK: Puzzle picker ("pick your poison")
+
+/**
+ * Pick one or more puzzles; with several, the alarm uses one per ring, taking turns.
+ * `null` = no puzzle: the alarm shows a plain Stop button. The last selected puzzle can't be
+ * unticked (choose "No puzzle" instead), so there is always a way to stop the alarm.
+ */
+export function PuzzlePicker({ value, onChange }: { value: PuzzleKind[] | null; onChange: (k: PuzzleKind[] | null) => void }) {
+  const { c, scheme } = useTheme();
+  const offSelected = value === null;
+  const toggle = (k: PuzzleKind) => {
+    if (!value) return onChange([k]);
+    if (!value.includes(k)) return onChange(PUZZLE_KINDS.filter((x) => x === k || value.includes(x)));
+    if (value.length > 1) onChange(value.filter((x) => x !== k));
+  };
+  return (
+    <View style={styles.tiles} accessibilityLabel="Puzzles, choose one or more">
+      {PUZZLE_KINDS.map((k) => {
+        const selected = !!value?.includes(k);
+        const onlyOne = selected && value?.length === 1;
+        return (
+          <View key={k} style={styles.tileWrap}>
+            <View style={[styles.ring, { borderColor: selected ? c.voltText : 'transparent' }]}>
+              <Squish
+                onPress={() => toggle(k)}
+                accessibilityRole="checkbox"
+                accessibilityLabel={`${kindTitle[k]}, ${kindBlurb[k]}`}
+                accessibilityHint={onlyOne ? 'Your only puzzle. Pick another first, or choose No puzzle.' : undefined}
+                accessibilityState={{ checked: selected }}
+                style={[styles.tile, { backgroundColor: kindColor[k] }, scheme === 'light' && lift]}
+              >
+                <Txt variant="tileLabel" color={fixed.ink}>{kindTitle[k]}</Txt>
+                <Txt variant="footnote" color={fixed.ink}>{kindBlurb[k]}</Txt>
+                <View style={styles.tileArt}>
+                  <View style={{ transform: [{ rotate: '-6deg' }] }}>
+                    <KindIcon kind={k} size={34} />
+                  </View>
+                </View>
+                {selected && (
+                  <View style={[styles.selectedBadge, { backgroundColor: fixed.ink }]}>
+                    <CheckIcon color={fixed.volt} size={18} />
+                  </View>
+                )}
+              </Squish>
+            </View>
+          </View>
+        );
+      })}
+      <View style={styles.tileWrap}>
+        <View style={[styles.ring, { borderColor: offSelected ? c.voltText : 'transparent' }]}>
+          <Squish
+            onPress={() => onChange(null)}
+            accessibilityRole="button"
+            accessibilityLabel="No puzzle, just a Stop button"
+            accessibilityState={{ selected: offSelected }}
+            style={[styles.tile, { backgroundColor: c.surfaceRaised }, scheme === 'light' && lift]}
+          >
+            <Txt variant="tileLabel">No puzzle</Txt>
+            <Txt variant="footnote" color={c.textSecondary}>just a Stop button</Txt>
+            <View style={styles.tileArt}>
+              <Svg width={34} height={34} viewBox="0 0 100 100" aria-hidden>
+                <Rect x={22} y={22} width={56} height={56} rx={14} fill={c.textPrimary} />
+              </Svg>
+            </View>
+            {offSelected && (
+              <View style={[styles.selectedBadge, { backgroundColor: fixed.ink }]}>
+                <CheckIcon color={fixed.volt} size={18} />
+              </View>
+            )}
+          </Squish>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** Capsule button filled with a pop colour — puzzle context only ("Preview puzzle"). */
+export function PopButton({ label, color, onPress, icon }: { label: string; color: string; onPress: () => void; icon?: ReactNode }) {
+  const { scheme } = useTheme();
+  return (
+    <Squish
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={[styles.popButton, { backgroundColor: color }, scheme === 'light' && lift]}
+    >
+      {icon}
+      <Txt variant="button" color={fixed.ink}>{label}</Txt>
+    </Squish>
+  );
+}
+
+const styles = StyleSheet.create({
+  section: { gap: space.sm },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  group: { borderRadius: radius.lg, paddingHorizontal: space.lg, borderCurve: 'continuous' },
+  hairline: { height: StyleSheet.hairlineWidth * 2 },
+  row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm },
+  rowText: { flex: 1, gap: 2 },
+  summary: { flexShrink: 1, alignItems: 'flex-end' },
+  panel: { gap: space.lg, paddingBottom: space.lg },
+  chips: { flexDirection: 'row', gap: space.xs, flexWrap: 'wrap' },
+  chip: { minHeight: size.minTap, paddingHorizontal: space.md, borderRadius: radius.pill, justifyContent: 'center' },
+  chipsFill: { flexWrap: 'nowrap' },
+  chipOuterFill: { flex: 1 },
+  chipFill: { paddingHorizontal: space.xs, alignItems: 'center' },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  stepBtn: { width: size.minTap, height: size.minTap, borderRadius: size.minTap / 2, alignItems: 'center', justifyContent: 'center' },
+  stepValue: { minWidth: 28, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -space.sm / 2, rowGap: space.sm },
+  tileWrap: { width: '50%', paddingHorizontal: space.sm / 2 },
+  ring: { borderWidth: 3, borderRadius: radius.lg + 6, padding: 3 },
+  tile: { minHeight: 100, borderRadius: radius.lg, padding: space.md, gap: space.xxs, borderCurve: 'continuous' },
+  tileArt: { flex: 1, alignItems: 'flex-end', justifyContent: 'flex-end', marginTop: space.xs },
+  selectedBadge: { position: 'absolute', top: space.sm, right: space.sm, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  popButton: {
+    minHeight: size.button,
+    borderRadius: radius.pill,
+    flexDirection: 'row',
+    gap: space.xs,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: space.lg,
+  },
+});
