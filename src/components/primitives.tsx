@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { PropsWithChildren, ReactNode, useEffect } from 'react';
 import { Pressable, PressableProps, StyleProp, StyleSheet, Text, TextProps, View, ViewStyle } from 'react-native';
-import Animated, { interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
 import { maxScale, type, TypeVariant, useTheme } from '@/theme/theme';
 import { layout, motion, radius, size, space } from '@/theme/tokens';
 
@@ -106,12 +106,13 @@ export function SecondaryButton({ label, onPress, disabled }: ButtonProps) {
   );
 }
 
-// MARK: Toggle — a filled pill with the thumb inside the track (not the platform switch)
+// MARK: Toggle — a slim filled pill with the thumb inside the track (not the platform switch)
 
-const TRACK_W = 50;
-const TRACK_H = 28;
+const TRACK_W = 44;
+const TRACK_H = 26;
 const THUMB = 20;
 const INSET = (TRACK_H - THUMB) / 2;
+const TRAVEL = TRACK_W - THUMB - INSET * 2;
 
 type ToggleProps = { value: boolean; onValueChange: (v: boolean) => void; accessibilityLabel: string; disabled?: boolean };
 
@@ -120,18 +121,22 @@ export function Toggle({ value, onValueChange, accessibilityLabel, disabled }: T
   const reduceMotion = useReducedMotion();
   const p = useSharedValue(value ? 1 : 0);
   useEffect(() => {
-    p.set(reduceMotion ? (value ? 1 : 0) : withTiming(value ? 1 : 0, { duration: 180 }));
+    p.set(reduceMotion ? (value ? 1 : 0) : withSpring(value ? 1 : 0, motion.snappy));
   }, [value, reduceMotion, p]);
 
-  const off = c.textTertiary;
   const track = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(p.get(), [0, 1], ['transparent', c.accentFill]),
-    borderColor: interpolateColor(p.get(), [0, 1], [off, c.accentFill]),
+    backgroundColor: interpolateColor(p.get(), [0, 1], [c.separator, c.accentFill]),
   }));
-  const thumb = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(p.get(), [0, 1], [off, c.onAccentFill]),
-    transform: [{ translateX: p.get() * (TRACK_W - THUMB - INSET * 2 - 2) }],
-  }));
+  const thumb = useAnimatedStyle(() => {
+    const t = Math.min(Math.max(p.get(), 0), 1);
+    // Stretch a little mid-travel so the thumb reads as sliding, not jumping.
+    const stretch = 1 - Math.abs(t * 2 - 1);
+    return {
+      width: THUMB + stretch * 4,
+      backgroundColor: interpolateColor(t, [0, 1], [c.textTertiary, c.onAccentFill]),
+      transform: [{ translateX: p.get() * TRAVEL - stretch * 2 }],
+    };
+  });
 
   return (
     <Pressable
@@ -183,6 +188,6 @@ const styles = StyleSheet.create({
   card: { borderRadius: radius.lg, padding: space.lg, borderCurve: 'continuous' },
   disabled: { opacity: 0.4 },
   toggleHit: { minHeight: size.minTap, justifyContent: 'center' },
-  track: { width: TRACK_W, height: TRACK_H, borderRadius: TRACK_H / 2, borderWidth: 1, padding: INSET - 1, justifyContent: 'center' },
+  track: { width: TRACK_W, height: TRACK_H, borderRadius: TRACK_H / 2, padding: INSET, justifyContent: 'center' },
   thumb: { width: THUMB, height: THUMB, borderRadius: THUMB / 2 },
 });

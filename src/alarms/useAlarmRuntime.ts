@@ -24,6 +24,10 @@ const fromNotification = (n: Notifications.Notification) => {
 };
 
 function checkForRing() {
+  // iOS launches the app in the background to run AlarmKit's Stop action. Opening the ringing screen
+  // there would push the puzzle nag back to 2 minutes while nobody can see it; wait until the app is
+  // in front (the 'active' listener below checks again).
+  if (AppState.currentState !== 'active') return;
   const r = currentRing();
   if (r) openRing(r.alarmId, r.snoozesLeft ?? null);
 }

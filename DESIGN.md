@@ -167,8 +167,8 @@ components:
   toggle-on:
     backgroundColor: "{colors.volt}"
     rounded: "{rounded.pill}"
-    width: "50px"
-    height: "28px"
+    width: "44px"
+    height: "26px"
   sheet:
     backgroundColor: "{colors.night-surface}"
     rounded: "{rounded.xl}"
@@ -309,7 +309,7 @@ Tactile capsules that squish when pressed.
 Bottom tab bar on the canvas colour with a separator hairline; labelled icons drawn in a rounded 2px stroke; active tab in primary text, inactive in secondary; labels 13pt semibold that shrink to fit rather than truncate. The alarm editor opens as a modal; the ringing flow is a full-screen, non-dismissible cover.
 
 ### Toggle
-A filled pill (50×28) with the thumb inside: off is a tertiary outline with a tertiary thumb; on is a Volt track with an ink thumb (ink and Volt by day). Animates over 180ms; 44px hit area.
+A slim filled pill (44×26, 20px thumb) with the thumb inside and no border: off is a Separator-filled track with a tertiary thumb; on is a Volt track with an ink thumb (ink and Volt by day). The thumb slides on the snappy spring and stretches slightly mid-travel; 44px hit area.
 
 ### Puzzle tiles and keys (signature)
 The stickers. Picker tiles are pop-filled, 28px corners, with the name top-left, a one-line blurb and the tilted glyph bottom-right; selection adds a Volt ring and an ink check badge. On the puzzle screen, keys are 12px-corner raised squares with heavy numerals (the submit key is Volt), and game tiles are pop-filled 20px squares that flip to Mint with a check when done.

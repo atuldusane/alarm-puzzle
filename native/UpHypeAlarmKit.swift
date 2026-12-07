@@ -5,7 +5,7 @@
 // app target. The stop / open intents must be in the app target for AlarmKit to find and run them.
 //
 // Puzzle enforcement: iOS 26.1+ always shows a system Stop control. Stopping an alarm that needs a
-// puzzle re-arms a "nag" alarm a minute later, and keeps doing so until the app reports it solved.
+// puzzle re-arms a "nag" alarm 7 seconds later, and keeps doing so until the app reports it solved.
 
 internal import ExpoModulesCore
 import Foundation
@@ -118,7 +118,7 @@ struct UpHypeAlarmMetadata: AlarmMetadata {}
 @available(iOS 26.0, *)
 enum AlarmEngine {
   /** Nag delay after the system Stop control. Short: the user is likely still in bed. */
-  static let nagAfterStop: TimeInterval = 60
+  static let nagAfterStop: TimeInterval = 7
   /** Nag delay while the app's ringing screen is up; the screen keeps pushing it back. */
   static let nagWhileOpen: TimeInterval = 120
 
@@ -211,7 +211,17 @@ enum AlarmEngine {
       try? AlarmManager.shared.cancel(id: id) // solved while we were scheduling
       return
     }
-    AlarmBook.shared.withItems { $0[id.uuidString] = nag }
+    // Concurrent arms (Stop intent + ringing screen) can each cancel before the other schedules, leaving
+    // two nags. Last one in wins: drop every other nag for this alarm.
+    let stale = AlarmBook.shared.withItems { items -> [String] in
+      items[id.uuidString] = nag
+      let others = items.filter { $0.value.nag && $0.value.alarmId == ring.alarmId && $0.key != id.uuidString }.map(\.key)
+      for key in others { items.removeValue(forKey: key) }
+      return others
+    }
+    for staleId in stale.compactMap(UUID.init(uuidString:)) {
+      try? AlarmManager.shared.cancel(id: staleId)
+    }
   }
 
   static func cancelNag(_ alarmId: String) {

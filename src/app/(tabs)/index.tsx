@@ -1,15 +1,14 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, ActionSheetIOS, Alert, Linking, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, ActionSheetIOS, Alert, AppState, Linking, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import ReanimatedSwipeable, { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import Animated, { FadeInDown, FadeOut, FadeOutDown, interpolate, LinearTransition, SharedValue, useAnimatedStyle } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Alarm, alarmStore, fromDayKey, MAX_ALARMS, nextFire, useAlarms, useNextPuzzle } from '@/alarms/alarmStore';
 import { alarmDate, alarmIn, dayInitial, spokenAlarm, splitTime, WEEK } from '@/alarms/format';
 import { openNewAlarm, showAlarmLimit } from '@/alarms/openNewAlarm';
-import { alarmKitSupported } from '@/alarms/alarmKit';
+import { alarmKit, alarmKitSupported } from '@/alarms/alarmKit';
 import {
-  alarmKitActive,
   exactAlarmPermission,
   notificationPermission,
   PermissionStatus,
@@ -161,8 +160,20 @@ export default function AlarmsScreen() {
           </Txt>
         )}
 
-        {/* Android rings on silent; only iPhone needs the nightstand tip. */}
-        {alarms.length > 0 && Platform.OS === 'ios' && permission.status !== null && !alarmKitActive() && <NightTip />}
+        {/* Android rings on silent; only iPhone needs the nightstand tip. iOS 26+ fixes it with AlarmKit instead. */}
+        {alarms.length > 0 && Platform.OS === 'ios' && permission.status !== null && permission.kit !== 'granted' &&
+          (!alarmKitSupported() ? (
+            <NightTip text="Phone on silent? Leave the app open on your nightstand and it rings anyway. When the app is closed, iPhone follows your ringer switch." />
+          ) : (
+            // Without notifications either, the "Alarms can’t ring yet" notice above already asks.
+            permission.status === 'granted' && (
+              <NightTip
+                text="Phone on silent? Allow alarms so they ring anyway, even on Do Not Disturb."
+                action={permission.kit === 'denied' ? 'Open Settings' : 'Allow'}
+                onPress={permission.askKit}
+              />
+            )
+          ))}
       </ScrollView>
 
       {undo.length > 0 && (
@@ -445,13 +456,20 @@ function DaysBadge({ alarm: a, on }: { alarm: Alarm; on: boolean }) {
 function usePermission() {
   const [status, setStatus] = useState<PermissionStatus | null>(null);
   const [exact, setExact] = useState<PermissionStatus>('granted');
+  const [kit, setKit] = useState<PermissionStatus>(() => alarmKit.status());
   const refresh = useCallback(() => {
+    setKit(alarmKit.status());
     notificationPermission().then(setStatus).catch(() => setStatus(null));
     exactAlarmPermission()
       .then((s) => setExact(s === 'granted' ? 'granted' : 'denied'))
       .catch(() => {});
   }, []);
   useFocusEffect(refresh);
+  // Back from Settings: pick up a permission turned on there.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && refresh());
+    return () => sub.remove();
+  }, [refresh]);
   const ask = async () => {
     const s = await requestNotificationPermission();
     if (s === 'denied') Linking.openSettings().catch(() => {});
@@ -462,7 +480,16 @@ function usePermission() {
     setExact(s);
     if (s === 'granted') void syncSchedule(); // re-schedule as exact alarms
   };
-  return { status: Platform.OS === 'web' ? null : status, exact, ask, askExact };
+  /** iOS 26+: allow AlarmKit, or open Settings once it was turned down. */
+  const askKit = async () => {
+    if (alarmKit.status() === 'denied') {
+      Linking.openSettings().catch(() => {});
+      return;
+    }
+    await requestNotificationPermission().catch(() => {});
+    refresh();
+  };
+  return { status: Platform.OS === 'web' ? null : status, exact, kit, ask, askExact, askKit };
 }
 
 function Notice({ title, body, action, onPress }: { title: string; body: string; action: string; onPress: () => void }) {
@@ -481,14 +508,19 @@ function Notice({ title, body, action, onPress }: { title: string; body: string;
   );
 }
 
-function NightTip() {
+function NightTip({ text, action, onPress }: { text: string; action?: string; onPress?: () => void }) {
   const { c } = useTheme();
   return (
-    <View style={[styles.tip, { borderColor: c.separator }]}>
+    <View style={[styles.tip, action ? styles.tipWithAction : null, { borderColor: c.separator }]}>
       <MoonIcon color={c.textSecondary} />
-      <Txt variant="subheadline" color={c.textSecondary} style={{ flex: 1 }}>
-        Phone on silent? Leave the app open on your nightstand and it rings anyway. When the app is closed, iPhone follows your ringer switch.
-      </Txt>
+      <View style={{ flex: 1, gap: space.xxs }}>
+        <Txt variant="subheadline" color={c.textSecondary}>{text}</Txt>
+        {action && onPress && (
+          <Squish onPress={onPress} accessibilityRole="button" hitSlop={8} style={styles.noticeButton}>
+            <Txt variant="button" color={c.voltText}>{action}</Txt>
+          </Squish>
+        )}
+      </View>
     </View>
   );
 }
@@ -546,4 +578,5 @@ const styles = StyleSheet.create({
   notice: { flexDirection: 'row', gap: space.sm, padding: space.lg, paddingBottom: space.sm, borderRadius: radius.lg, borderWidth: 1.5, borderCurve: 'continuous' },
   noticeButton: { minHeight: size.minTap, justifyContent: 'center', alignSelf: 'flex-start' },
   tip: { flexDirection: 'row', gap: space.sm, padding: space.lg, borderRadius: radius.lg, borderWidth: 1.5, borderStyle: 'dashed', borderCurve: 'continuous' },
+  tipWithAction: { paddingBottom: space.sm },
 });
