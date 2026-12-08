@@ -112,10 +112,16 @@ export default function AlarmsScreen() {
         contentContainerStyle={[styles.scroll, contentColumn, { paddingBottom: space.huge + space.xxxl }]}
         onScrollBeginDrag={() => onRowOpen(null)}
       >
+        {/* One top bar: settings on the left, add on the right, always in reach without scrolling. */}
         <View style={styles.topBar}>
-          <Squish onPress={() => router.push('/settings')} accessibilityRole="button" accessibilityLabel="Theme" scaleTo={0.9} style={styles.addButton}>
+          <Squish onPress={() => router.push('/settings')} accessibilityRole="button" accessibilityLabel="Theme" scaleTo={0.9} style={[styles.iconButton, styles.iconButtonLeft]}>
             <ThemeIcon color={c.textSecondary} size={22} />
           </Squish>
+          {alarms.length > 0 && (
+            <Squish onPress={() => openNewAlarm()} accessibilityRole="button" accessibilityLabel="Add alarm" scaleTo={0.9} style={[styles.iconButton, styles.iconButtonRight]}>
+              <PlusIcon color={c.textPrimary} size={24} />
+            </Squish>
+          )}
         </View>
         {next ? <NextUp alarm={next.alarm} at={next.at} now={now} /> : alarms.length === 0 ? <EmptyState /> : <AllOff />}
 
@@ -141,12 +147,7 @@ export default function AlarmsScreen() {
         )}
 
         {alarms.length > 0 && (
-          <View style={styles.listHeader}>
-            <Txt variant="title" accessibilityRole="header">Alarms</Txt>
-            <Squish onPress={() => openNewAlarm()} accessibilityRole="button" accessibilityLabel="Add alarm" scaleTo={0.9} style={styles.addButton}>
-              <PlusIcon color={c.textPrimary} size={24} />
-            </Squish>
-          </View>
+          <Txt variant="title" accessibilityRole="header" style={styles.listHeader}>Alarms</Txt>
         )}
 
         {alarms.length > 0 && (
@@ -535,8 +536,8 @@ const styles = StyleSheet.create({
   scroll: { paddingHorizontal: space.md, paddingTop: space.lg, gap: space.xl },
   center: { textAlign: 'center' },
   hero: { gap: space.xs, paddingTop: space.xxl, paddingBottom: space.md, alignItems: 'center' },
-  listHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  topBar: { flexDirection: 'row', justifyContent: 'flex-end', marginBottom: -space.xl },
+  listHeader: { minHeight: size.minTap, textAlignVertical: 'center' },
+  topBar: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: -space.xl },
   list: { gap: space.sm },
   measure: { maxWidth: 320 },
   emptyAction: { alignSelf: 'stretch', marginTop: space.xs },
@@ -553,7 +554,9 @@ const styles = StyleSheet.create({
   dayOn: { fontWeight: '700' },
   cardChips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.xxs },
   metaChip: { flexDirection: 'row', alignItems: 'center', gap: space.xxs + 2, minHeight: size.chip, paddingHorizontal: space.sm, borderRadius: radius.pill },
-  addButton: { width: size.minTap, height: size.minTap, alignItems: 'center', justifyContent: 'center', marginRight: -space.xs },
+  iconButton: { width: size.minTap, height: size.minTap, alignItems: 'center', justifyContent: 'center' },
+  iconButtonLeft: { marginLeft: -space.xs },
+  iconButtonRight: { marginRight: -space.xs },
   toastLane: { position: 'absolute', left: space.md, right: space.md, alignItems: 'center' },
   toast: {
     width: '100%',

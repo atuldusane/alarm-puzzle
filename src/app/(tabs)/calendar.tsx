@@ -9,7 +9,6 @@ import { alarmDate, dayInitial, dayName, repeatSummary, spokenAlarm, splitTime, 
 import { ChevronIcon, PlusIcon } from '@/components/icons';
 import { contentColumn, haptic, lift, Squish, Txt } from '@/components/primitives';
 import { kindColor, PuzzleChip } from '@/components/puzzleUI';
-import { Snooz } from '@/components/stickers';
 import { useNow } from '@/hooks/useNow';
 import { kindsSpoken, puzzleDetail } from '@/puzzle/puzzleKit';
 import { maxScale, numeric, useTheme } from '@/theme/theme';
@@ -107,7 +106,6 @@ export default function CalendarScreen() {
             agenda.map((a) => <AgendaRow key={a.id} alarm={a} />)
           ) : (
             <View style={styles.empty}>
-              <Snooz mood="sleepy" size={96} />
               <Txt color={c.textSecondary} style={styles.centerText}>
                 {past ? 'This day has passed.' : 'No alarms on this day.'}
               </Txt>
@@ -169,7 +167,7 @@ function DayCell({
     <Squish
       onPress={() => {
         haptic.tick();
-        if (!reduceMotion) pop.set(withSequence(withSpring(1.12, motion.bouncy), withSpring(1, motion.bouncy)));
+        if (!reduceMotion) pop.set(withSequence(withSpring(1.06, motion.bouncy), withSpring(1, motion.bouncy)));
         onPress();
       }}
       hapticOnPress={false}

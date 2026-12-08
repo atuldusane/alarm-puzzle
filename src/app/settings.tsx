@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Group } from '@/components/editorUI';
 import { CloseIcon } from '@/components/icons';
@@ -8,9 +8,12 @@ import { THEME_PREFERENCES, ThemePreference, themePreference, useThemePreference
 import { useTheme } from '@/theme/theme';
 import { palettes, radius, size, space } from '@/theme/tokens';
 
+/** Name the device the way its owner would: "iPhone" only on iPhone. */
+const DEVICE = Platform.OS === 'ios' ? 'iPhone' : Platform.OS === 'android' ? 'phone' : 'device';
+
 const OPTIONS: Record<ThemePreference, { title: string; detail: string }> = {
-  auto: { title: 'Auto', detail: 'Matches your iPhone, and goes dark from 9 PM to 7 AM' },
-  system: { title: 'Match iPhone', detail: 'Follows your iPhone’s Light or Dark setting' },
+  auto: { title: 'Auto', detail: `Matches your ${DEVICE}, and goes dark from 9 PM to 7 AM` },
+  system: { title: Platform.OS === 'ios' ? 'Match iPhone' : 'Match system', detail: `Follows your ${DEVICE}’s Light or Dark setting` },
   light: { title: 'Light', detail: 'Always light' },
   dark: { title: 'Dark', detail: 'Always dark' },
 };

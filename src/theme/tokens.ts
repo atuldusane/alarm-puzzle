@@ -85,7 +85,7 @@ export const layout = { maxContent: 560 } as const;
 /** Reanimated spring configs (damping/stiffness tuned to the iOS response/damping in MASTER.md). */
 export const motion = {
   snappy: { damping: 22, stiffness: 420, mass: 1 },
-  bouncy: { damping: 12, stiffness: 320, mass: 1 },
+  bouncy: { damping: 27, stiffness: 320, mass: 1 }, // ratio ~0.75: a slight settle, no wobble
   standard: { damping: 24, stiffness: 200, mass: 1 },
   pulseMs: 900,
 } as const;

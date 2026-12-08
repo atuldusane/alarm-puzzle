@@ -2,13 +2,17 @@
 // expo-notifications "sounds" config plugin, as a native notification sound (rings when the app is closed).
 // Keep this list in sync with app.json → expo-notifications → sounds. Files must stay under 30s (iOS limit).
 
-export type ToneId = 'classic' | 'digital' | 'chime' | 'pulse';
+export type ToneId = 'classic' | 'digital' | 'chime' | 'pulse' | 'sunrise' | 'arcade' | 'groove' | 'lofi';
 
 export const TONES: { id: ToneId; title: string; blurb: string }[] = [
   { id: 'classic', title: 'Classic', blurb: 'the standard ring' },
   { id: 'digital', title: 'Digital', blurb: 'beep beep beep' },
   { id: 'chime', title: 'Chime', blurb: 'bright bells' },
   { id: 'pulse', title: 'Pulse', blurb: 'starts soft, builds' },
+  { id: 'sunrise', title: 'Sunrise', blurb: 'warm marimba that rises' },
+  { id: 'arcade', title: 'Arcade', blurb: 'bouncy 8-bit tune' },
+  { id: 'groove', title: 'Groove', blurb: 'funky drums and brass' },
+  { id: 'lofi', title: 'Lo-fi', blurb: 'mellow keys and a soft beat' },
 ];
 
 export const isToneId = (v: unknown): v is ToneId => TONES.some((t) => t.id === v);
@@ -22,6 +26,10 @@ export const toneAsset: Record<ToneId, number> = {
   digital: require('../../assets/sounds/tone_digital.wav'),
   chime: require('../../assets/sounds/tone_chime.wav'),
   pulse: require('../../assets/sounds/tone_pulse.wav'),
+  sunrise: require('../../assets/sounds/tone_sunrise.wav'),
+  arcade: require('../../assets/sounds/tone_arcade.wav'),
+  groove: require('../../assets/sounds/tone_groove.wav'),
+  lofi: require('../../assets/sounds/tone_lofi.wav'),
 };
 
 /** In-app ringing volume (share of the device volume) the editor's slider allows. */

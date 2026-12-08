@@ -1,6 +1,6 @@
 import { MORNING_LINES } from '@/puzzle/affirmations';
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Card, contentColumn, SecondaryButton, Txt } from '@/components/primitives';
@@ -65,10 +65,10 @@ export function GoodMorningScreen({ onDone }: { onDone: () => void }) {
               </Txt>
             </Card>
             <View style={styles.quote}>
-              <Txt variant="title" style={styles.text}>“{line.text}”</Txt>
+              <Txt variant="title" style={[styles.text, styles.quoteText]}>“{line.text}”</Txt>
               {line.source && (
                 <Txt variant="subheadline" color={c.textSecondary} style={styles.text}>
-                  {line.source}
+                  — {line.source}
                 </Txt>
               )}
             </View>
@@ -110,7 +110,16 @@ export function SnoozedScreen({ minutes, remaining, onDone }: { minutes: number;
 }
 
 const styles = StyleSheet.create({
-  quote: { gap: space.xxs, paddingHorizontal: space.md },
+  quote: { gap: space.xs, paddingHorizontal: space.md },
+  // A quotation, not UI: a system serif in italic (Georgia on iPhone, Noto Serif on Android).
+  quoteText: {
+    fontFamily: Platform.select({ ios: 'Georgia', android: 'serif', default: 'ui-serif, Georgia, serif' }),
+    fontStyle: 'italic',
+    fontWeight: '400',
+    fontSize: 22,
+    lineHeight: 30,
+    letterSpacing: 0,
+  },
   root: { flex: 1 },
   scroll: { flexGrow: 1, paddingHorizontal: space.md, paddingVertical: space.md, gap: space.xl },
   fill: { flexGrow: 1, gap: space.xl },

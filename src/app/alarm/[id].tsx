@@ -290,7 +290,8 @@ export default function AlarmEditor() {
                     accessibilityRole="checkbox"
                     accessibilityLabel={dayName(d)}
                     accessibilityState={{ checked: on }}
-                    style={[styles.day, { borderColor: on ? c.voltText : 'transparent' }]}
+                    // Off days sit on a quiet raised fill so they read as buttons; on days get the accent ring.
+                    style={[styles.day, on ? { borderColor: c.voltText } : { borderColor: 'transparent', backgroundColor: c.surfaceRaised }]}
                   >
                     <Txt variant="headline" color={on ? c.voltText : c.textSecondary} style={on ? styles.dayOn : undefined}>{dayInitial(d)}</Txt>
                   </Squish>

@@ -81,7 +81,11 @@
             "./assets/sounds/tone_classic.wav",
             "./assets/sounds/tone_digital.wav",
             "./assets/sounds/tone_chime.wav",
-            "./assets/sounds/tone_pulse.wav"
+            "./assets/sounds/tone_pulse.wav",
+            "./assets/sounds/tone_sunrise.wav",
+            "./assets/sounds/tone_arcade.wav",
+            "./assets/sounds/tone_groove.wav",
+            "./assets/sounds/tone_lofi.wav"
           ],
           "enableBackgroundRemoteNotifications": false,
           "enableRemoteNotifications": false
