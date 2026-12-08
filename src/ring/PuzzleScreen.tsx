@@ -13,7 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { contentColumn, haptic, Txt } from '@/components/primitives';
 import { PuzzleChip } from '@/components/puzzleUI';
-import { difficultyTitle, isMoveKind, MoveKind, StepResult } from '@/puzzle/puzzleKit';
+import { difficultyTitle, hasLevels, MoveKind, StepResult } from '@/puzzle/puzzleKit';
 import { useTheme } from '@/theme/theme';
 import { motion, size, space } from '@/theme/tokens';
 import { ColorsBoard, MathPad, PatternGrid, PhraseInput, ScrambleBoard, SequenceGrid, MoveMeter } from './PuzzleInputs';
@@ -78,9 +78,10 @@ export function PuzzleScreen({ ctl, snap }: { ctl: RingController; snap: RingSna
           {/* Header: chip, idle ring, round pills */}
           <View style={{ gap: space.md }}>
             <View style={styles.row}>
-              <PuzzleChip kinds={[snap.kind]} detail={isMoveKind(snap.kind) ? undefined : difficultyTitle[snap.difficulty]} />
+              <PuzzleChip kinds={[snap.kind]} detail={hasLevels(snap.kind) ? difficultyTitle[snap.difficulty] : undefined} />
               <IdleRing fraction={snap.idleFraction} />
             </View>
+            {snap.totalRounds > 1 && (
             <View style={styles.pills} accessible accessibilityLabel={`Round ${snap.round} of ${snap.totalRounds}`}>
               {Array.from({ length: snap.totalRounds }, (_, i) => i + 1).map((i) => (
                 <View
@@ -92,6 +93,7 @@ export function PuzzleScreen({ ctl, snap }: { ctl: RingController; snap: RingSna
                 />
               ))}
             </View>
+            )}
             {notice && (
               <Txt variant="subheadline" color={c.textSecondary}>
                 {notice}
@@ -115,7 +117,7 @@ export function PuzzleScreen({ ctl, snap }: { ctl: RingController; snap: RingSna
               <PatternGrid key={inputKey} problem={pz.problem} tapped={snap.tapped} onTap={(i) => feedback(ctl.tap(i))} />
             )}
             {pz.kind === 'phrase' && (
-              <PhraseInput key={inputKey} problem={pz.problem} done={snap.tapped.length} onSubmit={(t) => feedback(ctl.submitText(t))} />
+              <PhraseInput key={inputKey} problem={pz.problem} done={snap.tapped.length} onSubmit={(t) => feedback(ctl.submitText(t))} onTyping={() => ctl.registerInteraction()} />
             )}
             {pz.kind === 'colors' && (
               <ColorsBoard key={inputKey} problem={pz.problem} tapped={snap.tapped} onTap={(i) => feedback(ctl.tap(i))} />

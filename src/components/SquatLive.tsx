@@ -78,7 +78,7 @@ export const SQUAT_STEPS = [
 export const JUMP_STEPS = [
   { title: 'Get up and clear some space', detail: 'Out of bed, nothing to trip on around you.' },
   { title: 'Hold the phone at your chest', detail: 'Both hands, any way round.' },
-  { title: 'Small jumps on the spot', detail: 'Both feet off the floor, then land softly. A buzz means it counted.' },
+  { title: 'Small jumps on the spot', detail: 'Both feet off the floor, then land softly. Keep going: the clock runs while you jump.' },
 ];
 
 /** The numbered steps. `compact`: titles only, for the ringing screen. */

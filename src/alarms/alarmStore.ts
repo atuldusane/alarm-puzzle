@@ -1,6 +1,6 @@
 import Storage from 'expo-sqlite/kv-store';
 import { useSyncExternalStore } from 'react';
-import { makeConfig, nextKind, normalizeKinds, normalizeMoves, PuzzleConfig, PuzzleKind, PUZZLE_KINDS } from '@/puzzle/puzzleKit';
+import { affirmSettings, makeConfig, nextKind, normalizeKinds, normalizeLevels, normalizeMoves, PuzzleConfig, PuzzleKind, PUZZLE_KINDS } from '@/puzzle/puzzleKit';
 import { isToneId, ToneId } from './tones';
 
 /** 0 = Sunday … 6 = Saturday. Empty = one-time alarm. */
@@ -58,7 +58,7 @@ export const newAlarm = (hour = 7, minute = 0): Alarm => ({
   label: '',
   repeat: [1, 2, 3, 4, 5],
   enabled: true,
-  puzzle: makeConfig('math', 'medium', 2),
+  puzzle: makeConfig('math', 'medium', 1),
   snoozeLimit: 3,
   snoozeMinutes: DEFAULT_SNOOZE_MINUTES,
   gentle: false,
@@ -77,9 +77,12 @@ function migrate(raw: Partial<Alarm>): Alarm {
   const saved = (raw.puzzle ?? {}) as Partial<PuzzleConfig> & { kind?: unknown };
   a.puzzle = {
     difficulty: saved.difficulty ?? base.puzzle.difficulty,
-    rounds: saved.rounds ?? base.puzzle.rounds,
+    // Rounds are no longer a setting: every puzzle is one go.
+    rounds: 1,
     kinds: normalizeKinds(saved.kinds ?? (saved.kind ? [saved.kind] : base.puzzle.kinds)),
     moves: normalizeMoves(saved.moves),
+    levels: normalizeLevels(saved.levels),
+    affirm: saved.affirm ? affirmSettings(saved.affirm) : undefined,
   };
   if (typeof a.volume !== 'number' || !(a.volume > 0)) a.volume = base.volume;
   a.snoozeMinutes = typeof a.snoozeMinutes === 'number' && Number.isFinite(a.snoozeMinutes) ? clampSnooze(a.snoozeMinutes) : DEFAULT_SNOOZE_MINUTES;

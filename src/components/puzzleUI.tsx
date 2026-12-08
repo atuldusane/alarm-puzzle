@@ -23,7 +23,7 @@ export const kindBlurb: Record<PuzzleKind, string> = {
   math: 'quick sums',
   sequence: 'tap 1 → n',
   pattern: 'remember the lights',
-  phrase: 'type 5 kind lines to yourself',
+  phrase: 'write kind lines to yourself',
   colors: 'tap the ink, not the word',
   scramble: 'unjumble the word',
   shake: 'shake the phone',

@@ -19,7 +19,10 @@ import {
   MoveProblem,
   ShakeDetector,
   SquatHeightCounter,
+  ActiveTimer,
+  isTimedMove,
   JumpDetector,
+  TimedMove,
 } from '@/puzzle/puzzleKit';
 import { squatProfile, watchHeight } from '@/puzzle/squatProfile';
 import { JUMP_STEPS, SquatHowTo, SquatLight, type SquatStage } from '@/components/SquatLive';
@@ -234,7 +237,8 @@ export function PatternGrid({ problem, tapped, onTap }: { problem: PatternProble
  * Remounted (via key) on every miss / new problem, which clears the text; a finished line also
  * clears it and keeps the keyboard up for the next one.
  */
-export function PhraseInput({ problem, done, onSubmit }: { problem: PhraseProblem; done: number; onSubmit: (t: string) => void }) {
+/** `onTyping`: each keystroke counts as activity, so the alarm stays quiet while they type. */
+export function PhraseInput({ problem, done, onSubmit, onTyping }: { problem: PhraseProblem; done: number; onSubmit: (t: string) => void; onTyping?: () => void }) {
   const { c } = useTheme();
   const [text, setText] = useState('');
   const [shownStep, setShownStep] = useState(done);
@@ -242,6 +246,13 @@ export function PhraseInput({ problem, done, onSubmit }: { problem: PhraseProble
   const total = problem.phrases.length;
   const step = Math.min(done, total - 1);
   const line = problem.phrases[step];
+  // Each line is written `repeat` times in a row.
+  const repeat = Math.max(1, problem.repeat);
+  const lines = Math.ceil(total / repeat);
+  const lineNo = Math.floor(step / repeat) + 1;
+  const time = (step % repeat) + 1;
+  const heading = lines > 1 ? `Affirmation ${lineNo} of ${lines}` : 'Type your affirmation';
+  const timeLabel = repeat > 1 ? (time === 1 ? `Write it ${repeat} times` : `Again: ${time} of ${repeat}`) : null;
 
   // Next line: start with an empty box (adjusting state during render, not in an effect).
   if (shownStep !== done) {
@@ -260,12 +271,13 @@ export function PhraseInput({ problem, done, onSubmit }: { problem: PhraseProble
     <View style={{ gap: space.lg }}>
       <View style={{ gap: space.xs }}>
         <Txt variant="title" accessibilityRole="header" accessibilityLiveRegion="polite">
-          {total > 1 ? `Affirmation ${step + 1} of ${total}` : 'Type your affirmation'}
+          {heading}
         </Txt>
+        {timeLabel && <Txt variant="subheadline" color={c.textSecondary} accessibilityLiveRegion="polite">{timeLabel}</Txt>}
         {total > 1 && (
           <View style={styles.lineDots} aria-hidden>
             {problem.phrases.map((p, i) => (
-              <View key={p} style={[styles.lineDot, { backgroundColor: i < done ? fixed.popBubble : i === step ? c.textPrimary : c.surfaceRaised }]} />
+              <View key={i} style={[styles.lineDot, { backgroundColor: i < done ? fixed.popBubble : i === step ? c.textPrimary : c.surfaceRaised }]} />
             ))}
           </View>
         )}
@@ -279,11 +291,14 @@ export function PhraseInput({ problem, done, onSubmit }: { problem: PhraseProble
         <TextInput
           ref={input}
           value={text}
-          onChangeText={setText}
+          onChangeText={(t) => {
+            setText(t);
+            onTyping?.();
+          }}
           onSubmitEditing={submit}
           placeholder="Type it here"
           placeholderTextColor={c.textTertiary}
-          autoCapitalize="none"
+          autoCapitalize="sentences"
           autoCorrect={false}
           spellCheck={false}
           returnKeyType={done + 1 < total ? 'next' : 'done'}
@@ -399,11 +414,14 @@ export function ScrambleBoard({ problem, tapped, onTap }: { problem: ScramblePro
 
 // MARK: Movement (shake, steps, squats, jumps)
 
+/** How long one step / jump keeps the clock running. The step counter reports in bursts every few seconds. */
+const TIMED_GRACE_MS: Record<TimedMove, number> = { steps: 4000, jumps: 2000 };
+
 const MOVE_COPY: Record<MoveKind, { title: string; unit: string; units: string; hint?: string }> = {
   shake: { title: 'Shake your phone', unit: 'shake', units: 'shakes' },
-  steps: { title: 'Get up and walk', unit: 'step', units: 'steps', hint: 'Keep your phone with you. Steps can take a few seconds to show up.' },
+  steps: { title: 'Get up and walk', unit: 'second', units: 'seconds', hint: 'Keep your phone with you. The clock runs while you walk.' },
   squats: { title: 'Squat it out', unit: 'squat', units: 'squats' },
-  jumps: { title: 'Jump it out', unit: 'jump', units: 'jumps' },
+  jumps: { title: 'Jump it out', unit: 'second', units: 'seconds' },
 };
 
 /**
@@ -435,11 +453,42 @@ export function MoveMeter({
     rep.current = onRep;
     total.current = onTotal;
   });
+  // Walking / jumping: seconds of moving. Paused shows when they've stopped.
+  const timed = isTimedMove(kind);
+  const [moving, setMoving] = useState(false);
 
   useEffect(() => {
-    if (kind === 'steps') {
-      const sub = Pedometer.watchStepCount(({ steps }) => total.current(steps));
-      return () => sub.remove();
+    if (timed) {
+      const timer = new ActiveTimer(TIMED_GRACE_MS[kind]);
+      const tick = setInterval(() => {
+        const now = Date.now();
+        setMoving(timer.isMoving(now));
+        total.current(Math.floor(timer.tick(now)));
+      }, 250);
+      if (kind === 'steps') {
+        let last = 0;
+        const sub = Pedometer.watchStepCount(({ steps }) => {
+          if (steps > last) timer.moved(Date.now());
+          last = Math.max(last, steps);
+        });
+        return () => {
+          clearInterval(tick);
+          sub.remove();
+        };
+      }
+      const detector = new JumpDetector();
+      Accelerometer.setUpdateInterval(20);
+      const sub = Accelerometer.addListener(({ x, y, z }) => {
+        const now = Date.now();
+        if (detector.sample(x, y, z, now)) {
+          haptic.success(); // feel each jump count without looking
+          timer.moved(now);
+        }
+      });
+      return () => {
+        clearInterval(tick);
+        sub.remove();
+      };
     }
     if (kind === 'squats') {
       const counter = new SquatHeightCounter(squatTarget);
@@ -452,16 +501,13 @@ export function MoveMeter({
         }
       });
     }
-    const detector = kind === 'jumps' ? new JumpDetector() : new ShakeDetector();
-    Accelerometer.setUpdateInterval(kind === 'jumps' ? 20 : 50);
+    const detector = new ShakeDetector();
+    Accelerometer.setUpdateInterval(50);
     const sub = Accelerometer.addListener(({ x, y, z }) => {
-      if (detector.sample(x, y, z, Date.now())) {
-        if (kind === 'jumps') haptic.success(); // feel each jump count without looking
-        rep.current();
-      }
+      if (detector.sample(x, y, z, Date.now())) rep.current();
     });
     return () => sub.remove();
-  }, [kind, squatTarget]);
+  }, [kind, timed, squatTarget]);
 
   const copy = MOVE_COPY[kind];
   const left = Math.max(0, problem.target - count);
@@ -478,8 +524,10 @@ export function MoveMeter({
         accessibilityLiveRegion="polite"
       >
         <Text style={[numeric(96), { color: c.textPrimary }]} maxFontSizeMultiplier={maxScale.numeric}>{left}</Text>
-        <Txt variant="headline" color={c.textSecondary}>{left === 1 ? copy.unit : copy.units} to go</Txt>
-        <Txt variant="footnote" color={c.textTertiary} style={styles.tabular}>{Math.min(count, problem.target)} / {problem.target}</Txt>
+        <Txt variant="headline" color={c.textSecondary}>
+          {left === 1 ? copy.unit : copy.units} to go{timed && count < problem.target ? (moving ? '' : ` · ${kind === 'steps' ? 'start walking' : 'start jumping'}`) : ''}
+        </Txt>
+        <Txt variant="footnote" color={c.textTertiary} style={styles.tabular}>{Math.min(count, problem.target)} / {problem.target}{timed ? ' sec' : ''}</Txt>
       </View>
       <View style={[styles.track, { backgroundColor: c.surfaceRaised }]}>
         <View style={[styles.fill, { width: `${Math.min(100, (100 * count) / problem.target)}%`, backgroundColor: kindColor[kind] }]} />

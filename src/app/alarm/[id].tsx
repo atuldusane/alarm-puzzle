@@ -1,7 +1,7 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { AudioPlayer, useAudioPlayer } from 'expo-audio';
 import { Pedometer } from 'expo-sensors';
-import { squatProfile, useSquatProfile } from '@/puzzle/squatProfile';
+import { squatProfile } from '@/puzzle/squatProfile';
 import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, TextStyle, View } from 'react-native';
@@ -11,14 +11,15 @@ import { alarmDate, dayInitial, dayName, repeatSummary, ringsIn, splitTime, WEEK
 import { requestNotificationPermission } from '@/alarms/scheduler';
 import { toneAsset, TONES, ToneId, VOLUMES } from '@/alarms/tones';
 import { DatePickerSheet } from '@/components/DatePickerSheet';
+import { PuzzleSettingsSheet } from '@/components/PuzzleSettingsSheet';
 import { confirmAction, notify } from '@/components/dialogs';
-import { ChipRow, DifficultyChips, Disclosure, Group, PopButton, PuzzlePicker, Row, Section, Stepper, ToggleRow } from '@/components/editorUI';
+import { ChipRow, Disclosure, Group, PopButton, PuzzlePicker, Row, Section, Stepper, ToggleRow } from '@/components/editorUI';
 import { CalendarIcon } from '@/components/icons';
 import { TimeWheel } from '@/components/TimeWheel';
 import { contentColumn, haptic, PrimaryButton, Squish, Txt } from '@/components/primitives';
 import { kindColor, PuzzleChip } from '@/components/puzzleUI';
 import { useNow } from '@/hooks/useNow';
-import { difficultyTitle, isMoveKind, kindsSpoken, kindTitle, MOVE_RANGE, MoveKind, moveTarget, PuzzleKind, ROUNDS_MAX, ROUNDS_MIN } from '@/puzzle/puzzleKit';
+import { kindsSpoken, kindTitle, PuzzleKind, puzzleDetail, puzzleSetting } from '@/puzzle/puzzleKit';
 import { type, useTheme } from '@/theme/theme';
 import { fixed, size, space } from '@/theme/tokens';
 
@@ -34,9 +35,6 @@ const timeLine = (next: Date, now: Date) =>
 const noWebOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as unknown as TextStyle) : undefined;
 
 /** Plays a few seconds of a tone at a volume. A factory (not inline) so the player is only touched outside render. */
-/** Editor row title for each movement's count. */
-const MOVE_ROW: Record<MoveKind, string> = { steps: 'Steps', shake: 'Shakes', squats: 'Squats', jumps: 'Jumps' };
-
 function createTonePreview(player: AudioPlayer) {
   let timer: ReturnType<typeof setTimeout> | null = null;
   const quietly = (fn: () => void) => {
@@ -151,8 +149,9 @@ export default function AlarmEditor() {
         kinds: draft.puzzle.kinds.join(','),
         kind: puzzleRotation.next(draft),
         difficulty: draft.puzzle.difficulty,
-        rounds: String(draft.puzzle.rounds),
         moves: JSON.stringify(draft.puzzle.moves ?? {}),
+        levels: JSON.stringify(draft.puzzle.levels ?? {}),
+        affirm: JSON.stringify(draft.puzzle.affirm ?? {}),
         gentle: draft.gentle ? '1' : '0',
         label: draft.label.trim() || 'Preview',
         tone: draft.tone,
@@ -201,7 +200,8 @@ export default function AlarmEditor() {
     setDraft((d) => (kinds ? { ...d, requirePuzzle: true, puzzle: { ...d.puzzle, kinds } } : { ...d, requirePuzzle: false }));
   };
   const kinds = draft.puzzle.kinds;
-  const squatsCalibrated = useSquatProfile() !== null;
+  /** The puzzle whose settings sheet is open. */
+  const [editing, setEditing] = useState<PuzzleKind | null>(null);
 
   /** Which collapsible row is open; one at a time keeps the screen short. */
   const [open, setOpen] = useState<'stop' | 'sound' | 'snooze' | null>(null);
@@ -325,16 +325,21 @@ export default function AlarmEditor() {
               title="Stop with"
               open={open === 'stop'}
               onToggle={() => toggleOpen('stop')}
-              summaryLabel={draft.requirePuzzle ? `${kindsSpoken(kinds)}, ${difficultyTitle[draft.puzzle.difficulty]}` : 'Stop button'}
+              summaryLabel={draft.requirePuzzle ? [kindsSpoken(kinds), puzzleDetail(draft.puzzle)].filter(Boolean).join(', ') : 'Stop button'}
               summary={
                 draft.requirePuzzle ? (
-                  <PuzzleChip kinds={kinds} detail={kinds.every(isMoveKind) ? undefined : difficultyTitle[draft.puzzle.difficulty].toLowerCase()} />
+                  <PuzzleChip kinds={kinds} detail={puzzleDetail(draft.puzzle)} />
                 ) : (
                   'Stop button'
                 )
               }
             >
-              <PuzzlePicker value={draft.requirePuzzle ? kinds : null} onChange={choosePuzzles} />
+              <PuzzlePicker
+                value={draft.requirePuzzle ? kinds : null}
+                onChange={choosePuzzles}
+                setting={(k) => puzzleSetting(draft.puzzle, k)}
+                onEdit={setEditing}
+              />
               {draft.requirePuzzle && (
                 <Txt variant="footnote" color={c.textSecondary} accessibilityLiveRegion="polite">
                   {kinds.length > 1
@@ -342,39 +347,16 @@ export default function AlarmEditor() {
                     : 'Pick more than one and the alarm takes turns between them.'}
                 </Txt>
               )}
-              {draft.requirePuzzle && kinds.some((k) => !isMoveKind(k)) && (
-                <>
-                  <DifficultyChips value={draft.puzzle.difficulty} onChange={(difficulty) => patchPuzzle({ difficulty })} />
-                  <Row title="Rounds" detail="Puzzles in a row">
-                    <Stepper label="Rounds" value={draft.puzzle.rounds} min={ROUNDS_MIN} max={ROUNDS_MAX} onChange={(rounds) => patchPuzzle({ rounds })} />
-                  </Row>
-                </>
-              )}
-              {draft.requirePuzzle &&
-                kinds.filter(isMoveKind).map((k) => (
-                  <Row key={k} title={MOVE_ROW[k]} detail="How many to stop the alarm">
-                    <Stepper
-                      label={MOVE_ROW[k]}
-                      value={moveTarget(k, draft.puzzle.difficulty, draft.puzzle.moves)}
-                      min={MOVE_RANGE[k].min}
-                      max={MOVE_RANGE[k].max}
-                      step={MOVE_RANGE[k].step}
-                      onChange={(n) => patchPuzzle({ moves: { ...draft.puzzle.moves, [k]: n } })}
-                    />
-                  </Row>
-                ))}
-              {draft.requirePuzzle && kinds.includes('squats') && (
-                <Row title="Squat calibration" detail={squatsCalibrated ? 'Tuned to how you squat. Recalibrate if squats stop counting.' : 'Not set up yet, so general settings are used'}>
-                  <Squish
-                    onPress={() => router.push('/calibrate-squats')}
-                    accessibilityRole="button"
-                    accessibilityLabel={squatsCalibrated ? 'Recalibrate squats' : 'Set up squat calibration'}
-                    style={[styles.calibrate, { backgroundColor: c.surfaceRaised }]}
-                  >
-                    <Txt variant="button" color={c.textPrimary}>{squatsCalibrated ? 'Recalibrate' : 'Set up'}</Txt>
-                  </Squish>
-                </Row>
-              )}
+              <PuzzleSettingsSheet
+                kind={editing}
+                config={draft.puzzle}
+                onChange={patchPuzzle}
+                onCalibrate={() => {
+                  setEditing(null);
+                  router.push('/calibrate-squats');
+                }}
+                onClose={() => setEditing(null)}
+              />
               <PopButton label="Try it" color={kinds.length === 1 ? kindColor[kinds[0]] : fixed.volt} onPress={preview} />
             </Disclosure>
 

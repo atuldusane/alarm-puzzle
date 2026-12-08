@@ -59,6 +59,18 @@ describe('RingController', () => {
     expect(ctl.getSnapshot().idleFraction).toBe(0);
   });
 
+  it('affirmations are typed in silence, but the alarm comes back after 30s idle', () => {
+    const { ctl, sound, advance } = setup(alarm('phrase'));
+    ctl.start();
+    ctl.beginPuzzle();
+    expect(sound.volume).toBe(0);
+    advance(IDLE_RESTORE_MS);
+    ctl.tickIdle();
+    expect(sound.volume).toBe(1);
+    ctl.registerInteraction(); // typing again
+    expect(sound.volume).toBe(0);
+  });
+
   it('solving stops the sound and moves to solved', () => {
     const { ctl, sound } = setup();
     ctl.start();

@@ -1,3 +1,4 @@
+import { MORNING_LINES } from '@/puzzle/affirmations';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -15,13 +16,13 @@ export function GoodMorningScreen({ onDone }: { onDone: () => void }) {
 
   useEffect(() => {
     pop.set(withSpring(1, motion.bouncy));
-    // Closes itself after 5s, except with a screen reader running: no time limit while it is read out.
+    // Closes itself after 15s, except with a screen reader running: no time limit while it is read out.
     let id: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
     AccessibilityInfo.isScreenReaderEnabled()
       .catch(() => false)
       .then((on) => {
-        if (!on && !cancelled) id = setTimeout(onDone, 5000);
+        if (!on && !cancelled) id = setTimeout(onDone, 15_000); // time to read the morning line
       });
     return () => {
       cancelled = true;
@@ -34,6 +35,7 @@ export function GoodMorningScreen({ onDone }: { onDone: () => void }) {
   }));
 
   const [today] = useState(() => new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date()));
+  const [line] = useState(() => MORNING_LINES[Math.floor(Math.random() * MORNING_LINES.length)]);
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]}>
@@ -43,7 +45,7 @@ export function GoodMorningScreen({ onDone }: { onDone: () => void }) {
           style={styles.fill}
           onPress={onDone}
           accessibilityRole="button"
-          accessibilityLabel={`Good morning. ${today}. Alarm off.`}
+          accessibilityLabel={`Good morning. ${today}. Alarm off. ${line.text}${line.source ? `, ${line.source}` : ''}`}
           accessibilityHint="Closes this screen"
         >
           <View style={styles.center}>
@@ -62,6 +64,14 @@ export function GoodMorningScreen({ onDone }: { onDone: () => void }) {
                 Alarm off. Have a good day.
               </Txt>
             </Card>
+            <View style={styles.quote}>
+              <Txt variant="title" style={styles.text}>“{line.text}”</Txt>
+              {line.source && (
+                <Txt variant="subheadline" color={c.textSecondary} style={styles.text}>
+                  {line.source}
+                </Txt>
+              )}
+            </View>
           </View>
           <Txt variant="footnote" color={c.textSecondary} style={styles.text}>
             Tap anywhere to continue
@@ -100,6 +110,7 @@ export function SnoozedScreen({ minutes, remaining, onDone }: { minutes: number;
 }
 
 const styles = StyleSheet.create({
+  quote: { gap: space.xxs, paddingHorizontal: space.md },
   root: { flex: 1 },
   scroll: { flexGrow: 1, paddingHorizontal: space.md, paddingVertical: space.md, gap: space.xl },
   fill: { flexGrow: 1, gap: space.xl },

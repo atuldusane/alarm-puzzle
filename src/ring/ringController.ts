@@ -26,7 +26,7 @@ export interface SoundPort {
   vibrate(on: boolean): void;
 }
 
-/** While solving, as a fraction of the alarm's volume. */
+/** While solving, as a fraction of the alarm's volume (Affirmations: silent). */
 export const SOLVING_VOLUME = 0.4;
 export const IDLE_RESTORE_MS = 30_000;
 
@@ -192,7 +192,8 @@ export class RingController {
     const changed = this.idleFraction !== 0;
     this.idleFraction = 0;
     if (this.phase === 'puzzle') {
-      this.sound.setVolume(this.alarm.volume * SOLVING_VOLUME);
+      // Affirmations are typed in quiet; the idle rule still brings the alarm back if they stop.
+      this.sound.setVolume(this.session.puzzle.kind === 'phrase' ? 0 : this.alarm.volume * SOLVING_VOLUME);
       this.buzz(false);
     }
     if (changed) this.refresh();

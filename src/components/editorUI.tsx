@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import Svg, { Rect } from 'react-native-svg';
 import { BetaTag } from './SquatLive';
-import { DIFFICULTIES, Difficulty, difficultyTitle, isMoveKind, kindTitle, PUZZLE_KINDS, PuzzleKind } from '@/puzzle/puzzleKit';
+import { isMoveKind, kindTitle, PUZZLE_KINDS, PuzzleKind } from '@/puzzle/puzzleKit';
 import { useTheme } from '@/theme/theme';
 import { fixed, radius, size, space } from '@/theme/tokens';
 import { ChevronIcon } from './icons';
@@ -127,7 +127,8 @@ export function Disclosure({
 
 // MARK: Chips
 
-export function Chip({ label, on, onPress, accessibilityLabel, fill }: { label: string; on: boolean; onPress: () => void; accessibilityLabel?: string; fill?: boolean }) {
+/** `multi`: one of several that can be on together (a checkbox, not a radio). */
+export function Chip({ label, on, onPress, accessibilityLabel, fill, multi }: { label: string; on: boolean; onPress: () => void; accessibilityLabel?: string; fill?: boolean; multi?: boolean }) {
   const { c } = useTheme();
   return (
     <Squish
@@ -136,7 +137,7 @@ export function Chip({ label, on, onPress, accessibilityLabel, fill }: { label: 
         onPress();
       }}
       hapticOnPress={false}
-      accessibilityRole="radio"
+      accessibilityRole={multi ? 'checkbox' : 'radio'}
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ checked: on, selected: on }}
       hitSlop={4}
@@ -169,10 +170,6 @@ export function ChipRow<T extends string | number>({
       ))}
     </View>
   );
-}
-
-export function DifficultyChips({ value, onChange }: { value: Difficulty; onChange: (d: Difficulty) => void }) {
-  return <ChipRow fill label="Difficulty" value={value} onChange={onChange} options={DIFFICULTIES.map((d) => ({ value: d, label: difficultyTitle[d] }))} />;
 }
 
 // MARK: Stepper
@@ -238,7 +235,21 @@ function StepButton({ label, onPress, disabled }: { label: string; onPress: () =
  * `null` = no puzzle: the alarm shows a plain Stop button. The last selected puzzle can't be
  * unticked (choose "No puzzle" instead), so there is always a way to stop the alarm.
  */
-export function PuzzlePicker({ value, onChange }: { value: PuzzleKind[] | null; onChange: (k: PuzzleKind[] | null) => void }) {
+/**
+ * `setting`: a picked puzzle's current setting ("Hard", "30 sec"), shown on its card as a button that
+ * calls `onEdit` to change it. Tapping the rest of the card picks / unpicks it.
+ */
+export function PuzzlePicker({
+  value,
+  onChange,
+  setting,
+  onEdit,
+}: {
+  value: PuzzleKind[] | null;
+  onChange: (k: PuzzleKind[] | null) => void;
+  setting?: (k: PuzzleKind) => string;
+  onEdit?: (k: PuzzleKind) => void;
+}) {
   const { c, scheme } = useTheme();
   const offSelected = value === null;
   const toggle = (k: PuzzleKind) => {
@@ -276,6 +287,20 @@ export function PuzzlePicker({ value, onChange }: { value: PuzzleKind[] | null; 
               </View>
             )}
           </Squish>
+          {/* Outside the card's button so screen readers reach it on its own */}
+          {selected && setting && onEdit && (
+            <Squish
+              onPress={() => onEdit(k)}
+              accessibilityRole="button"
+              accessibilityLabel={`${kindTitle[k]}: ${setting(k)}. Change`}
+              hitSlop={8}
+              outerStyle={styles.editPillWrap}
+              style={[styles.editPill, { backgroundColor: fixed.ink }]}
+            >
+              <Txt variant="footnote" color={fixed.volt} style={styles.editPillText}>{setting(k)}</Txt>
+              <ChevronIcon color={fixed.volt} size={14} />
+            </Squish>
+          )}
         </View>
       </View>
     );
@@ -357,6 +382,9 @@ const styles = StyleSheet.create({
   tile: { minHeight: 100, borderRadius: radius.lg, padding: space.md, gap: space.xxs, borderCurve: 'continuous' },
   tileTitle: { flexDirection: 'row', alignItems: 'center', gap: space.xs, flexWrap: 'wrap' },
   tileArt: { flex: 1, alignItems: 'flex-end', justifyContent: 'flex-end', marginTop: space.xs },
+  editPillWrap: { position: 'absolute', left: 3 + space.md, bottom: 3 + space.md },
+  editPill: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 32, paddingLeft: space.sm, paddingRight: space.xs, borderRadius: 16 },
+  editPillText: { fontWeight: '700' },
   selectedBadge: { position: 'absolute', top: space.sm, right: space.sm, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   popButton: {
     minHeight: size.button,

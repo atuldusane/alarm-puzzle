@@ -1,4 +1,8 @@
+import { AFFIRMATIONS } from './affirmations';
 import {
+  ActiveTimer,
+  normalizeLevels,
+  puzzleDetail,
   COLOR_NAMES,
   DIFFICULTIES,
   makeColors,
@@ -24,13 +28,11 @@ import {
   makeConfig,
   phraseMatches,
   patternLitCount,
-  AFFIRMATIONS_PER_TURN,
-  ROUNDS_MAX,
-  ROUNDS_MIN,
-  affirmationsPerRound,
+  affirmPool,
+  affirmSettings,
+  CUSTOM_AFFIRM_MAX,
   nextKind,
   normalizeKinds,
-  PHRASES,
   SquatHeightCounter,
   JumpDetector,
   squatTargetFrom,
@@ -159,69 +161,63 @@ describe('puzzle session', () => {
     expect(last).toBe('solved');
   });
 
-  it('affirmations: type each line in order; the last one finishes the round', () => {
+  it('affirmations: 3 different lines, each written once by default, in order', () => {
     const s = session('phrase', 'medium', 1);
     if (s.puzzle.kind !== 'phrase') throw new Error();
     const lines = s.puzzle.problem.phrases;
-    expect(lines).toHaveLength(5);
+    expect(lines).toHaveLength(3);
+    expect(new Set(lines).size).toBe(3);
     expect(s.submitText('nope')).toBe('wrong');
     expect(s.submitText(lines[1])).toBe('wrong'); // out of order
-    for (let i = 0; i < 4; i++) expect(s.submitText(lines[i].toUpperCase())).toBe('progress');
-    expect(s.tapped).toHaveLength(4);
-    expect(s.submitText(lines[4])).toBe('solved');
+    for (let i = 0; i < 2; i++) expect(s.submitText(lines[i].toLowerCase().replace(/[.,]/g, ''))).toBe('progress');
+    expect(s.submitText(lines[2])).toBe('solved');
   });
 
-  it('at least 5 affirmations per alarm, whatever the rounds', () => {
-    for (let rounds = ROUNDS_MIN; rounds <= ROUNDS_MAX; rounds++) {
-      expect(affirmationsPerRound(rounds) * rounds).toBeGreaterThanOrEqual(AFFIRMATIONS_PER_TURN);
-    }
-    expect(affirmationsPerRound(1)).toBe(5);
-    expect(affirmationsPerRound(2)).toBe(3);
-    expect(affirmationsPerRound(5)).toBe(1);
+  it('affirmations: written more than once, the same line comes again in a row', () => {
+    const s = new PuzzleSession({ ...makeConfig('phrase', 'easy', 1), affirm: affirmSettings({ count: 2, repeat: 2 }) }, { rng: createRng(5) });
+    if (s.puzzle.kind !== 'phrase') throw new Error();
+    const [a, b, c2, d] = s.puzzle.problem.phrases;
+    expect(a).toBe(b);
+    expect(c2).toBe(d);
+    expect(a).not.toBe(c2);
   });
 
-  it('affirmations never repeat within an alarm', () => {
-    for (const d of DIFFICULTIES) {
-      for (const rounds of [1, 2, 3, 5]) {
-        for (let seed = 1; seed <= 20; seed++) {
-          const s = new PuzzleSession(makeConfig('phrase', d, rounds), { rng: createRng(seed) });
-          const seen: string[] = [];
-          while (!s.isSolved) {
-            if (s.puzzle.kind !== 'phrase') throw new Error();
-            const line = s.puzzle.problem.phrases[s.tapped.length];
-            seen.push(line);
-            s.submitText(line);
-          }
-          expect(seen.length).toBeGreaterThanOrEqual(AFFIRMATIONS_PER_TURN);
-          expect(new Set(seen).size).toBe(seen.length);
-        }
-      }
-    }
+  it('affirmations: 1 to 5 lines, each written 1 to 5 times; difficulty does not matter', () => {
+    const lines = (d: Difficulty, affirm?: object) => {
+      const s = new PuzzleSession({ ...makeConfig('phrase', d, 1), affirm: affirmSettings(affirm) }, { rng: createRng(3) });
+      if (s.puzzle.kind !== 'phrase') throw new Error();
+      return s.puzzle.problem.phrases;
+    };
+    expect(lines('easy', { count: 1, repeat: 1 })).toHaveLength(1);
+    expect(new Set(lines('easy', { count: 3, repeat: 5 })).size).toBe(3);
+    expect(lines('hard', { count: 3, repeat: 5 })).toHaveLength(15);
+    expect(lines('hard', { count: 99, repeat: 99 })).toHaveLength(25);
+    expect(lines('easy')).toEqual(lines('hard'));
   });
 
-  it('affirmations: easing up keeps the lines already typed', () => {
+  it('affirmations: a typo never swaps the lines', () => {
     const s = session('phrase', 'hard', 1);
     if (s.puzzle.kind !== 'phrase') throw new Error();
     const first = s.puzzle.problem.phrases;
-    s.submitText(first[0]);
-    s.submitText(first[1]);
-    for (let i = 0; i < PuzzleSession.missesBeforeEaseUp - 1; i++) expect(s.submitText('zzz')).toBe('wrong');
-    expect(s.submitText('zzz')).toBe('easedUp');
-    if (s.puzzle.kind !== 'phrase') throw new Error();
-    expect(s.tapped).toHaveLength(2);
-    expect(s.puzzle.problem.phrases.slice(0, 2)).toEqual(first.slice(0, 2));
-    expect(s.puzzle.problem.phrases).toHaveLength(5);
-    for (const line of s.puzzle.problem.phrases.slice(2)) expect(PHRASES.medium).toContain(line);
+    for (let i = 0; i < 6; i++) expect(s.submitText('zzz')).toBe('wrong');
+    expect(s.puzzle.problem.phrases).toEqual(first);
   });
 
-  it('affirmation pools are first-person lines with enough variety', () => {
-    for (const d of DIFFICULTIES) {
-      expect(PHRASES[d].length).toBeGreaterThanOrEqual(10);
-      expect(new Set(PHRASES[d]).size).toBe(PHRASES[d].length);
-    }
-    for (const p of Object.values(PHRASES).flat()) {
-      expect(p).toMatch(/\b(i|my|mine|me)\b/);
-      expect(p).toMatch(/^[a-z ]+$/);
+  it('affirmations come from the chosen themes and your own lines', () => {
+    const only = affirmSettings({ categories: ['calm'], custom: [] });
+    expect(affirmPool(only)).toEqual(AFFIRMATIONS.calm);
+    const mine = affirmSettings({ categories: [], custom: ['  I can do hard things  ', '', 'x'.repeat(500)] });
+    expect(mine.custom).toEqual(['I can do hard things', 'x'.repeat(CUSTOM_AFFIRM_MAX.chars)]);
+    expect(affirmPool(mine)).toEqual(mine.custom);
+    // Nothing chosen at all: every theme.
+    expect(affirmPool(affirmSettings({ categories: [], custom: [] })).length).toBe(Object.values(AFFIRMATIONS).flat().length);
+    expect(affirmSettings({ categories: ['calm', 'bogus'] }).categories).toEqual(['calm']);
+  });
+
+  it('affirmation themes have 15 different lines each', () => {
+    for (const lines of Object.values(AFFIRMATIONS)) {
+      expect(lines).toHaveLength(15);
+      expect(new Set(lines).size).toBe(15);
     }
   });
 
@@ -333,13 +329,13 @@ describe('puzzle session', () => {
   });
 
   it('movement uses the custom count when one is set', () => {
-    const config = { ...makeConfig(['steps', 'squats', 'shake'], 'hard', 3), moves: { steps: 40, squats: 12 } };
-    expect(new PuzzleSession(config, { kind: 'steps' }).puzzle).toEqual({ kind: 'steps', problem: { target: 40 } });
-    expect(new PuzzleSession(config, { kind: 'squats' }).puzzle).toEqual({ kind: 'squats', problem: { target: 12 } });
+    const config = { ...makeConfig(['steps', 'squats', 'shake'], 'hard', 3), moves: { steps: 45, squats: 7 } };
+    expect(new PuzzleSession(config, { kind: 'steps' }).puzzle).toEqual({ kind: 'steps', problem: { target: 45 } });
+    expect(new PuzzleSession(config, { kind: 'squats' }).puzzle).toEqual({ kind: 'squats', problem: { target: 7 } });
     expect(new PuzzleSession(config, { kind: 'shake' }).puzzle).toEqual({ kind: 'shake', problem: { target: shakeTarget.hard } });
   });
 
-  it('steps count the running total from the step counter', () => {
+  it('walking counts seconds moved, never going backwards', () => {
     const s = new PuzzleSession({ ...makeConfig('steps', 'easy', 1), moves: { steps: 30 } });
     expect(s.setReps('steps', 12)).toBe('progress');
     expect(s.setReps('steps', 10)).toBe('progress'); // an older total never goes backwards
@@ -360,10 +356,47 @@ describe('puzzle session', () => {
   });
 
   it('custom counts are kept within range', () => {
-    expect(normalizeMoves({ steps: 5, squats: 999, shake: 'x' })).toEqual({ steps: MOVE_RANGE.steps.min, squats: MOVE_RANGE.squats.max });
+    expect(normalizeMoves({ steps: 5, squats: 999, shake: 'x' })).toEqual({ steps: 30, squats: MOVE_RANGE.squats.max });
+    expect(normalizeMoves({ squats: 1, jumps: 50, steps: 200 })).toEqual({ squats: 2, jumps: 45, steps: 60 }); // old counts snap to a length
     expect(normalizeMoves(null)).toBeUndefined();
     expect(moveTarget('steps', 'medium')).toBe(30);
-    expect(moveTarget('squats', 'medium')).toBe(10);
+    expect(moveTarget('jumps', 'hard')).toBe(30);
+    expect(moveTarget('squats', 'medium')).toBe(3);
+    expect(MOVE_RANGE.squats).toMatchObject({ min: 2, max: 10 });
+  });
+
+  it('each puzzle plays at its own level, falling back to the alarm one', () => {
+    const config = { ...makeConfig(['math', 'pattern', 'squats'], 'medium', 2), levels: { math: 'hard' as const } };
+    expect(new PuzzleSession(config, { kind: 'math' }).difficulty).toBe('hard');
+    expect(new PuzzleSession(config, { kind: 'pattern' }).difficulty).toBe('medium');
+    expect(new PuzzleSession({ ...config, levels: { pattern: 'easy' } }, { kind: 'pattern' }).puzzle).toMatchObject({ problem: { lit: { length: patternLitCount.easy } } });
+  });
+
+  it('levels keep only puzzles you solve and real difficulties', () => {
+    expect(normalizeLevels({ math: 'hard', squats: 'easy', colors: 'extreme', pattern: 'easy' })).toEqual({ math: 'hard', pattern: 'easy' });
+    expect(normalizeLevels('x')).toBeUndefined();
+  });
+
+  it('chip detail: one puzzle shows its level or target; a mix only a shared level', () => {
+    expect(puzzleDetail({ ...makeConfig('math', 'medium', 1), levels: { math: 'hard' } })).toBe('hard');
+    expect(puzzleDetail({ ...makeConfig('squats', 'medium', 1), moves: { squats: 4 } })).toBe('4 squats');
+    expect(puzzleDetail(makeConfig('steps', 'medium', 1))).toBe('30 sec');
+    expect(puzzleDetail(makeConfig(['math', 'colors', 'jumps'], 'easy', 1))).toBe('easy');
+    expect(puzzleDetail({ ...makeConfig(['math', 'colors'], 'easy', 1), levels: { colors: 'hard' } })).toBeUndefined();
+  });
+
+  it('timed movement: the clock runs only while moving', () => {
+    const t = new ActiveTimer(2000);
+    expect(t.tick(0)).toBe(0);
+    expect(t.tick(5000)).toBe(0); // not moving yet
+    t.moved(5000);
+    expect(t.isMoving(6000)).toBe(true);
+    expect(t.tick(6000)).toBe(1);
+    expect(t.tick(10_000)).toBe(2); // stopped at 7000: paused
+    expect(t.isMoving(10_000)).toBe(false);
+    t.moved(10_000);
+    t.moved(11_000);
+    expect(t.tick(11_500)).toBe(3.5);
   });
 
   it('colors: word never matches ink, ink is always a button', () => {
@@ -442,8 +475,8 @@ describe('puzzle session', () => {
       expect(jump(new JumpDetector(), 0, 300, 1.3)).toBe(0); // no landing
     });
 
-    it('uses the jump count, and drops out without motion sensors', () => {
-      expect(new PuzzleSession({ ...makeConfig('jumps', 'easy', 2), moves: { jumps: 15 } }).puzzle).toEqual({ kind: 'jumps', problem: { target: 15 } });
+    it('uses the jump length, and drops out without motion sensors', () => {
+      expect(new PuzzleSession({ ...makeConfig('jumps', 'easy', 2), moves: { jumps: 60 } }).puzzle).toEqual({ kind: 'jumps', problem: { target: 60 } });
       expect(new PuzzleSession(makeConfig(['jumps', 'math'], 'easy', 1), { noMotion: true }).kinds).toEqual(['math']);
     });
   });

@@ -11,7 +11,7 @@ import { contentColumn, haptic, lift, Squish, Txt } from '@/components/primitive
 import { kindColor, PuzzleChip } from '@/components/puzzleUI';
 import { Snooz } from '@/components/stickers';
 import { useNow } from '@/hooks/useNow';
-import { difficultyTitle, kindsSpoken } from '@/puzzle/puzzleKit';
+import { kindsSpoken, puzzleDetail } from '@/puzzle/puzzleKit';
 import { maxScale, numeric, useTheme } from '@/theme/theme';
 import { motion, radius, size, space } from '@/theme/tokens';
 
@@ -224,7 +224,7 @@ function AgendaRow({ alarm: a }: { alarm: Alarm }) {
           {repeatSummary(a)}
         </Txt>
         {a.requirePuzzle ? (
-          <PuzzleChip kinds={a.puzzle.kinds} next={next} detail={difficultyTitle[a.puzzle.difficulty].toLowerCase()} />
+          <PuzzleChip kinds={a.puzzle.kinds} next={next} detail={puzzleDetail(a.puzzle)} />
         ) : (
           <View style={[styles.metaChip, { backgroundColor: c.surfaceRaised }]}>
             <Txt variant="footnote" color={c.textSecondary}>Stop button</Txt>

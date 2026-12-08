@@ -1,3 +1,4 @@
+import { AFFIRM_CATEGORIES, AFFIRMATIONS, AffirmCategory } from './affirmations';
 // Pure puzzle logic for the alarm-dismiss flow. No React, fully unit-tested.
 // Spec: design-system/alarm-clock/pages/ringing-puzzle.md
 
@@ -42,22 +43,30 @@ export const colorsCount: Record<Difficulty, number> = { easy: 3, medium: 5, har
 export const colorsOptions: Record<Difficulty, number> = { easy: 3, medium: 4, hard: 6 };
 export const shakeTarget: Record<Difficulty, number> = { easy: 15, medium: 30, hard: 50 };
 
-/** How many of each movement the person can ask for (editor stepper), and the default. */
-export const MOVE_RANGE: Record<MoveKind, { min: number; max: number; step: number; fallback: number }> = {
-  steps: { min: 10, max: 200, step: 10, fallback: 30 },
+/** How many shakes / squats the person can ask for (editor stepper), and the default. */
+export const MOVE_RANGE: Record<CountedMove, { min: number; max: number; step: number; fallback: number }> = {
   shake: { min: 5, max: 100, step: 5, fallback: 30 },
-  squats: { min: 5, max: 50, step: 1, fallback: 10 },
-  jumps: { min: 5, max: 50, step: 1, fallback: 10 },
+  squats: { min: 2, max: 10, step: 1, fallback: 3 },
 };
-/** Custom movement counts saved on an alarm. Missing: the default (shake follows difficulty). */
+/** Walking and jumping are timed: seconds of moving, picked from these. */
+export type TimedMove = 'steps' | 'jumps';
+export type CountedMove = Exclude<MoveKind, TimedMove>;
+export const isTimedMove = (k: MoveKind): k is TimedMove => k === 'steps' || k === 'jumps';
+export const MOVE_SECONDS = [30, 45, 60] as const;
+export const DEFAULT_MOVE_SECONDS = 30;
+/** Custom movement targets saved on an alarm: a count for shake / squats, seconds for steps / jumps. Missing: the default (shake follows difficulty). */
 export type MoveCounts = Partial<Record<MoveKind, number>>;
 export const clampMove = (k: MoveKind, n: number) => {
+  // Timed: the nearest offered length (older alarms saved step / jump counts here).
+  if (isTimedMove(k)) return MOVE_SECONDS.reduce((best, s) => (Math.abs(s - n) < Math.abs(best - n) ? s : best), MOVE_SECONDS[0]);
   const r = MOVE_RANGE[k];
   return Math.min(r.max, Math.max(r.min, Math.round(n)));
 };
+/** The target for a movement: a count, or seconds for timed ones. */
 export const moveTarget = (k: MoveKind, d: Difficulty, moves?: MoveCounts) => {
   const n = moves?.[k];
   if (typeof n === 'number' && Number.isFinite(n)) return clampMove(k, n);
+  if (isTimedMove(k)) return DEFAULT_MOVE_SECONDS;
   return k === 'shake' ? shakeTarget[d] : MOVE_RANGE[k].fallback;
 };
 /** Valid custom counts only (saved data may hold anything). */
@@ -70,6 +79,35 @@ export function normalizeMoves(raw: unknown): MoveCounts | undefined {
   }
   return Object.keys(out).length ? out : undefined;
 }
+
+/** Puzzles you solve (not movement): each has its own Easy / Medium / Hard. */
+export type BrainKind = Exclude<PuzzleKind, MoveKind>;
+export const isBrainKind = (k: PuzzleKind): k is BrainKind => !isMoveKind(k);
+/** Puzzles with Easy / Medium / Hard. Affirmations use their own settings (how many, how many times) instead. */
+export type LevelKind = Exclude<BrainKind, 'phrase'>;
+export const hasLevels = (k: PuzzleKind): k is LevelKind => isBrainKind(k) && k !== 'phrase';
+/** Per-puzzle difficulty saved on an alarm. Missing: the alarm's overall `difficulty`. */
+export type Levels = Partial<Record<LevelKind, Difficulty>>;
+
+/** Valid levels only (saved data may hold anything). */
+export function normalizeLevels(raw: unknown): Levels | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const out: Levels = {};
+  for (const k of PUZZLE_KINDS) {
+    const d = (raw as Record<string, unknown>)[k];
+    if (hasLevels(k) && (DIFFICULTIES as unknown[]).includes(d)) out[k] = d as Difficulty;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** What each level of a puzzle asks for, shown under its Easy / Medium / Hard choice. */
+export const levelExample: Record<LevelKind, Record<Difficulty, string>> = {
+  math: { easy: 'Like 34 + 7', medium: 'Like 56 + 38 or 82 − 27', hard: 'Like 17 × 6 or 342 + 58' },
+  sequence: { easy: 'Tap 1 to 4 in order', medium: 'Tap 1 to 6 in order', hard: 'Tap 1 to 9 in order' },
+  pattern: { easy: 'Remember 3 lit tiles', medium: 'Remember 4 lit tiles', hard: 'Remember 5 lit tiles' },
+  colors: { easy: '3 words, 3 colours to pick from', medium: '5 words, 4 colours to pick from', hard: '7 words, 6 colours to pick from' },
+  scramble: { easy: '4-letter words', medium: '5-letter words', hard: '7 and 8-letter words' },
+};
 
 export const easier = (d: Difficulty): Difficulty => (d === 'hard' ? 'medium' : 'easy');
 
@@ -142,68 +180,55 @@ export function makePattern(d: Difficulty, rng: Rng): PatternProblem {
   return { lit, tileCount: 9, columns: 3 };
 }
 
-/** Affirmations: several lines typed one after another (progress = lines done, in `tapped`). */
-export interface PhraseProblem { phrases: string[] }
-
-/** At least this many affirmations each time it's the Affirmations puzzle's turn, spread over the rounds. */
-export const AFFIRMATIONS_PER_TURN = 5;
-/** Lines per round so the whole alarm has at least AFFIRMATIONS_PER_TURN (1 round: 5, 2: 3+3, 5: 1 each). */
-export const affirmationsPerRound = (rounds: number) => Math.ceil(AFFIRMATIONS_PER_TURN / Math.max(1, rounds));
-
 /**
- * Affirmations: first-person, present-tense lines you type to yourself.
- * Lowercase, no punctuation, easy to type half-asleep.
+ * Affirmations: lines typed one after another (progress = lines done, in `tapped`). `phrases` already
+ * holds each repeat, so "write it 2 times" is the same line twice in a row; `repeat` is for the labels.
  */
-export const PHRASES: Record<Difficulty, string[]> = {
-  easy: [
-    'i am awake',
-    'i am ready',
-    'i am enough',
-    'i choose joy',
-    'i am grateful',
-    'i can do this',
-    'i am strong',
-    'i feel good',
-    'i am calm',
-    'today is mine',
-    'i show up',
-    'i am getting up',
-  ],
-  medium: [
-    'i am ready for today',
-    'i am grateful for this morning',
-    'i choose to be kind today',
-    'i am proud of how far i came',
-    'i trust myself to do hard things',
-    'i am calm and focused',
-    'i get up when i say i will',
-    'good things are coming my way',
-    'i keep the promises i make to myself',
-    'today i give it my best',
-    'i am in charge of my morning',
-    'i deserve a good day',
-  ],
-  hard: [
-    'i am grateful for this body and this breath',
-    'i keep the promises i make to myself every morning',
-    'i choose to see the good in this day',
-    'my small steps today make big things tomorrow',
-    'i am becoming the person i want to be',
-    'i am gentle with myself and still get things done',
-    'my best today is always good enough',
-    'i have everything i need to start this day',
-    'i welcome this morning with an open heart',
-    'i am disciplined focused and ready to begin',
-    'i am thankful for the people who love me',
-    'every morning i get to start again',
-  ],
-};
+export interface PhraseProblem { phrases: string[]; repeat: number }
 
-/** Picks `count` different lines, skipping any in `avoid` so no line repeats within an alarm. */
-export function makePhrase(d: Difficulty, rng: Rng, avoid: readonly string[] = [], count = 1): PhraseProblem {
-  const fresh = PHRASES[d].filter((p) => !avoid.includes(p));
-  const pool = shuffled(fresh.length >= count ? fresh : PHRASES[d], rng);
-  return { phrases: pool.slice(0, Math.max(1, count)) };
+/** The person's affirmation choices on an alarm. */
+export interface AffirmSettings {
+  /** Different affirmations each time. */
+  count: number;
+  /** Times to write each one. */
+  repeat: number;
+  /** Categories to draw from (empty: only `custom`, or all if there are none). */
+  categories: AffirmCategory[];
+  /** The person's own lines. */
+  custom: string[];
+}
+export const AFFIRM_COUNT = { min: 1, max: 5, fallback: 3 };
+export const AFFIRM_REPEAT = { min: 1, max: 5, fallback: 1 };
+export const CUSTOM_AFFIRM_MAX = { lines: 20, chars: 120 };
+const ALL_CATEGORIES = AFFIRM_CATEGORIES.map((c) => c.id);
+
+const clampInt = (n: unknown, r: { min: number; max: number; fallback: number }) =>
+  typeof n === 'number' && Number.isFinite(n) ? Math.min(r.max, Math.max(r.min, Math.round(n))) : r.fallback;
+
+/** Filled-in settings from whatever was saved (missing or invalid parts take the defaults). */
+export function affirmSettings(raw?: unknown): AffirmSettings {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const categories = Array.isArray(o.categories) ? ALL_CATEGORIES.filter((c) => (o.categories as unknown[]).includes(c)) : ALL_CATEGORIES;
+  const custom = Array.isArray(o.custom)
+    ? o.custom
+        .filter((l): l is string => typeof l === 'string')
+        .map((l) => l.trim().slice(0, CUSTOM_AFFIRM_MAX.chars))
+        .filter((l) => normalize(l) !== '')
+        .slice(0, CUSTOM_AFFIRM_MAX.lines)
+    : [];
+  return { count: clampInt(o.count, AFFIRM_COUNT), repeat: clampInt(o.repeat, AFFIRM_REPEAT), categories, custom };
+}
+
+/** Every line these settings can pick from; never empty. */
+export function affirmPool(a: AffirmSettings): string[] {
+  const lines = [...a.categories.flatMap((c) => AFFIRMATIONS[c]), ...a.custom];
+  return lines.length ? lines : ALL_CATEGORIES.flatMap((c) => AFFIRMATIONS[c]);
+}
+
+/** `count` different lines (fewer if the pool is smaller), each written `repeat` times in a row. */
+export function makePhrase(a: AffirmSettings, rng: Rng): PhraseProblem {
+  const picked = shuffled(affirmPool(a), rng).slice(0, a.count);
+  return { phrases: picked.flatMap((l) => Array<string>(a.repeat).fill(l)), repeat: a.repeat };
 }
 
 // Colors (Stroop): a colour word printed in a different ink. Tap the ink, not the word.
@@ -250,10 +275,42 @@ export function makeScramble(d: Difficulty, rng: Rng, avoid: readonly string[] =
 // Shake: move the phone until the counter fills.
 
 export interface ShakeProblem { target: number }
-/** Steps / squats / jumps: reach the target count. */
+/** Squats: reach the target count. Steps / jumps: `target` is seconds of moving. */
 export type MoveProblem = ShakeProblem;
 
 export const makeShake = (d: Difficulty, moves?: MoveCounts): ShakeProblem => ({ target: moveTarget('shake', d, moves) });
+
+/**
+ * Timed movement (walking, jumping): the clock runs only while the person is moving. Each step or
+ * jump keeps it going for `graceMs`; stop moving and it pauses. `tick` returns seconds moved so far.
+ */
+export class ActiveTimer {
+  private lastMove = -Infinity;
+  private lastTick: number | null = null;
+  private activeMs = 0;
+  constructor(readonly graceMs: number) {}
+
+  /** A step or jump just happened. */
+  moved(atMs: number) {
+    this.tick(atMs);
+    this.lastMove = atMs;
+  }
+
+  /** Adds the time since the last tick that falls within `graceMs` of the last movement. */
+  tick(atMs: number): number {
+    if (this.lastTick != null && atMs > this.lastTick) {
+      const until = Math.min(atMs, this.lastMove + this.graceMs);
+      if (until > this.lastTick) this.activeMs += until - this.lastTick;
+    }
+    this.lastTick = Math.max(atMs, this.lastTick ?? atMs);
+    return this.activeMs / 1000;
+  }
+
+  /** Moving right now (the clock is running). */
+  isMoving(atMs: number) {
+    return atMs - this.lastMove < this.graceMs;
+  }
+}
 
 /** Turns accelerometer samples (in g) into discrete shakes. */
 export class ShakeDetector {
@@ -407,13 +464,13 @@ export type Puzzle =
   | { kind: 'squats'; problem: MoveProblem }
   | { kind: 'jumps'; problem: MoveProblem };
 
-/** `used`: phrases / words already shown this alarm, so rounds don't repeat. `lines`: affirmations this round. */
-export function makePuzzle(kind: PuzzleKind, d: Difficulty, rng: Rng, used: readonly string[] = [], lines = 1, moves?: MoveCounts): Puzzle {
+/** `used`: words already shown this alarm, so rounds don't repeat. */
+export function makePuzzle(kind: PuzzleKind, d: Difficulty, rng: Rng, used: readonly string[] = [], moves?: MoveCounts, affirm?: AffirmSettings): Puzzle {
   switch (kind) {
     case 'math': return { kind, problem: makeMath(d, rng) };
     case 'sequence': return { kind, problem: makeSequence(d, rng) };
     case 'pattern': return { kind, problem: makePattern(d, rng) };
-    case 'phrase': return { kind, problem: makePhrase(d, rng, used, lines) };
+    case 'phrase': return { kind, problem: makePhrase(affirm ?? affirmSettings(), rng) };
     case 'colors': return { kind, problem: makeColors(d, rng) };
     case 'scramble': return { kind, problem: makeScramble(d, rng, used) };
     case 'shake': return { kind, problem: makeShake(d, moves) };
@@ -426,7 +483,33 @@ export function makePuzzle(kind: PuzzleKind, d: Difficulty, rng: Rng, used: read
 // MARK: Session
 
 /** `kinds`: one or more puzzles; with several, each time the alarm goes off uses the next one in turn. */
-export interface PuzzleConfig { kinds: PuzzleKind[]; difficulty: Difficulty; rounds: number; moves?: MoveCounts }
+/** `difficulty`: the level for any puzzle without its own in `levels`. */
+export interface PuzzleConfig { kinds: PuzzleKind[]; difficulty: Difficulty; rounds: number; moves?: MoveCounts; levels?: Levels; affirm?: AffirmSettings }
+
+/** The difficulty one puzzle plays at. */
+export const levelFor = (config: Pick<PuzzleConfig, 'difficulty' | 'levels'>, k: LevelKind): Difficulty => config.levels?.[k] ?? config.difficulty;
+
+/** One puzzle's own setting, as shown on its card: "Hard", "3 squats", "30 sec". */
+export function puzzleSetting(config: PuzzleConfig, k: PuzzleKind): string {
+  if (k === 'phrase') {
+    const { count, repeat } = affirmSettings(config.affirm);
+    return `${count} × ${repeat}`;
+  }
+  if (hasLevels(k)) return difficultyTitle[levelFor(config, k)];
+  const n = moveTarget(k, config.difficulty, config.moves);
+  return isTimedMove(k) ? `${n} sec` : `${n} ${k === 'shake' ? 'shakes' : 'squats'}`;
+}
+
+/**
+ * Short detail for an alarm's puzzle chip: one puzzle's level or target ("hard", "3 squats", "30 sec");
+ * for a mix, the level only when every chosen puzzle shares it.
+ */
+export function puzzleDetail(config: PuzzleConfig): string | undefined {
+  const kinds = normalizeKinds(config.kinds);
+  if (kinds.length === 1) return puzzleSetting(config, kinds[0]).toLowerCase();
+  const levels = new Set(kinds.filter(hasLevels).map((k) => levelFor(config, k)));
+  return levels.size === 1 ? difficultyTitle[[...levels][0]].toLowerCase() : undefined;
+}
 export const ROUNDS_MIN = 1;
 export const ROUNDS_MAX = 5;
 
@@ -482,6 +565,7 @@ export class PuzzleSession {
   /** Phrases and words already shown this alarm, so rounds never repeat. */
   private used: string[] = [];
   private moves?: MoveCounts;
+  private affirm: AffirmSettings;
 
   /**
    * screenReader: visual-only puzzles are dropped, so the alarm is always solvable.
@@ -498,11 +582,12 @@ export class PuzzleSession {
         !(opts.noSteps && k === 'steps'),
     );
     this.kinds = playable.length ? playable : ['math'];
-    this.difficulty = config.difficulty;
     this.moves = config.moves;
+    this.affirm = affirmSettings(config.affirm);
     this.rng = opts.rng ?? createRng();
     // The chosen kind if still playable, otherwise the next playable one in turn.
     this.kind = opts.kind && this.kinds.includes(opts.kind) ? opts.kind : nextKind(this.kinds, opts.kind);
+    this.difficulty = hasLevels(this.kind) ? levelFor(config, this.kind) : config.difficulty;
     // Movement is one go of the chosen count; rounds are for puzzles.
     this.totalRounds = isMoveKind(this.kind) ? 1 : makeConfig(this.kinds, config.difficulty, config.rounds).rounds;
     this.puzzle = this.nextPuzzle();
@@ -584,8 +669,7 @@ export class PuzzleSession {
   }
 
   private nextPuzzle(): Puzzle {
-    const p = makePuzzle(this.kind, this.difficulty, this.rng, this.used, affirmationsPerRound(this.totalRounds), this.moves);
-    if (p.kind === 'phrase') this.used.push(...p.problem.phrases);
+    const p = makePuzzle(this.kind, this.difficulty, this.rng, this.used, this.moves, this.affirm);
     if (p.kind === 'scramble') this.used.push(p.problem.word);
     return p;
   }
@@ -605,18 +689,11 @@ export class PuzzleSession {
 
   private miss(): StepResult {
     this.misses += 1;
+    // Affirmations are the person's own choice of lines: a typo just means trying the line again.
+    if (this.puzzle.kind === 'phrase') return 'wrong';
     if (this.misses < PuzzleSession.missesBeforeEaseUp) return 'wrong';
     this.misses = 0;
     this.difficulty = easier(this.difficulty);
-    const pz = this.puzzle;
-    if (pz.kind === 'phrase') {
-      // Keep the lines already typed; swap the rest for easier ones.
-      const done = pz.problem.phrases.slice(0, this.tapped.length);
-      const rest = makePhrase(this.difficulty, this.rng, this.used, pz.problem.phrases.length - done.length).phrases;
-      this.used.push(...rest);
-      this.puzzle = { kind: 'phrase', problem: { phrases: [...done, ...rest] } };
-      return 'easedUp';
-    }
     this.tapped = [];
     this.puzzle = this.nextPuzzle();
     return 'easedUp';

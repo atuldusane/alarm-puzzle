@@ -23,7 +23,7 @@ import { PuzzleChip } from '@/components/puzzleUI';
 import { Snooz } from '@/components/stickers';
 import { useNow } from '@/hooks/useNow';
 import { useScreenReader } from '@/hooks/useScreenReader';
-import { difficultyTitle, kindsSpoken } from '@/puzzle/puzzleKit';
+import { kindsSpoken, puzzleDetail } from '@/puzzle/puzzleKit';
 import { maxScale, numeric, useTheme } from '@/theme/theme';
 import { layout, motion, radius, size, space } from '@/theme/tokens';
 
@@ -387,7 +387,7 @@ function AlarmCard({ alarm: a, onDelete, compact, onRowOpen }: CardProps) {
           {compact && <DaysBadge alarm={a} on={on} />}
           <View style={styles.cardChips}>
             {a.requirePuzzle ? (
-              <PuzzleChip kinds={a.puzzle.kinds} next={next} detail={difficultyTitle[a.puzzle.difficulty].toLowerCase()} dim={!on} />
+              <PuzzleChip kinds={a.puzzle.kinds} next={next} detail={puzzleDetail(a.puzzle)} dim={!on} />
             ) : (
               <View style={[styles.metaChip, { backgroundColor: c.surfaceRaised }]}>
                 <Txt variant="footnote" color={secondary}>Stop button</Txt>

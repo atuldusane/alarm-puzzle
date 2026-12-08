@@ -8,7 +8,7 @@ import { alarmStore, DEFAULT_SNOOZE_MINUTES, puzzleRotation } from '@/alarms/ala
 import { clearDelivered, ringState } from '@/alarms/scheduler';
 import { isToneId, ToneId } from '@/alarms/tones';
 import { setRingOpen } from '@/alarms/useAlarmRuntime';
-import { DIFFICULTIES, Difficulty, makeConfig, normalizeKinds, normalizeMoves, ROUNDS_MAX, ROUNDS_MIN } from '@/puzzle/puzzleKit';
+import { affirmSettings, DIFFICULTIES, Difficulty, makeConfig, normalizeKinds, normalizeLevels, normalizeMoves } from '@/puzzle/puzzleKit';
 import { GoodMorningScreen, SnoozedScreen } from '@/ring/AfterScreens';
 import { PuzzleScreen } from '@/ring/PuzzleScreen';
 import { RingingScreen } from '@/ring/RingingScreen';
@@ -17,10 +17,10 @@ import { useRingController } from '@/ring/useRingController';
 import { SchemeProvider } from '@/theme/theme';
 import { palettes } from '@/theme/tokens';
 
-/** Custom movement counts passed to a preview, or none. */
-const parseMoves = (raw?: string) => {
+/** Custom movement counts / per-puzzle levels passed to a preview, or none. */
+const parseJson = <T,>(raw: string | undefined, normalize: (v: unknown) => T | undefined) => {
   try {
-    return normalizeMoves(raw ? JSON.parse(raw) : undefined);
+    return normalize(raw ? JSON.parse(raw) : undefined);
   } catch {
     return undefined;
   }
@@ -37,9 +37,12 @@ type Params = {
   /** With several kinds: the one to preview (the alarm's next turn). */
   kind?: string;
   difficulty?: string;
-  rounds?: string;
   /** Custom movement counts, as JSON. */
   moves?: string;
+  /** Per-puzzle difficulty, as JSON. */
+  levels?: string;
+  /** Affirmation settings, as JSON. */
+  affirm?: string;
   gentle?: string;
   label?: string;
   tone?: string;
@@ -80,7 +83,7 @@ export default function RingRoute() {
     return {
       id: null,
       label: params.label || 'Preview',
-      puzzle: { ...makeConfig(kinds, difficulty, clamp(Number(params.rounds ?? 2) || 2, ROUNDS_MIN, ROUNDS_MAX)), moves: parseMoves(params.moves) },
+      puzzle: { ...makeConfig(kinds, difficulty, 1), moves: parseJson(params.moves, normalizeMoves), levels: parseJson(params.levels, normalizeLevels), affirm: parseJson(params.affirm, affirmSettings) },
       kind: kinds.find((k) => k === params.kind),
       snoozeLimit: 3,
       snoozeMinutes: DEFAULT_SNOOZE_MINUTES,
