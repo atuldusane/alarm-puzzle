@@ -1,4 +1,4 @@
-import { ReactNode } from 'react';
+import { ReactNode, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import Svg, { Rect } from 'react-native-svg';
@@ -171,6 +171,91 @@ export function ChipRow<T extends string | number>({
     </View>
   );
 }
+
+// MARK: Slider
+
+/**
+ * Drag or tap along the track to set a value. `onChange` follows the finger; `onCommit` fires once
+ * on release (e.g. to play a preview). Screen readers swipe up / down to step it.
+ */
+export function Slider({
+  label,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+  onCommit,
+  format = (v) => String(v),
+  color,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (v: number) => void;
+  onCommit?: (v: number) => void;
+  format?: (v: number) => string;
+  color?: string;
+}) {
+  const { c } = useTheme();
+  const [width, setWidth] = useState(0);
+  const last = useRef(value);
+  const snap = (v: number) => Math.min(max, Math.max(min, Math.round(v / step) * step));
+  // The thumb's centre runs from THUMB / 2 to width - THUMB / 2.
+  const fromX = (x: number) => (width > THUMB ? snap(min + Math.min(1, Math.max(0, (x - THUMB / 2) / (width - THUMB))) * (max - min)) : value);
+  const move = (x: number) => {
+    const v = Number(fromX(x).toFixed(4));
+    if (v === last.current) return;
+    if (Math.round(v * 100) % 10 === 0) haptic.tick(); // a light click every tenth
+    last.current = v;
+    onChange(v);
+  };
+  const fraction = (value - min) / (max - min);
+  const left = fraction * Math.max(0, width - THUMB);
+  const fill = color ?? c.voltText;
+  const stepBy = (dir: 1 | -1) => {
+    const v = Number(snap(value + dir * step).toFixed(4));
+    if (v === value) return;
+    onChange(v);
+    onCommit?.(v);
+  };
+
+  return (
+    <View style={{ gap: space.xs }}>
+      <View style={styles.sliderHead}>
+        <Txt variant="headline">{label}</Txt>
+        <Txt variant="headline" color={c.textSecondary} style={{ fontVariant: ['tabular-nums'] }}>{format(value)}</Txt>
+      </View>
+      <View
+        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+        onStartShouldSetResponder={() => true}
+        onMoveShouldSetResponder={() => true}
+        onResponderTerminationRequest={() => false}
+        onResponderGrant={(e) => {
+          last.current = value;
+          move(e.nativeEvent.locationX);
+        }}
+        onResponderMove={(e) => move(e.nativeEvent.locationX)}
+        onResponderRelease={() => onCommit?.(last.current)}
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel={label}
+        accessibilityValue={{ text: format(value) }}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={(e) => stepBy(e.nativeEvent.actionName === 'increment' ? 1 : -1)}
+        style={styles.sliderHit}
+      >
+        <View pointerEvents="none" style={[styles.sliderTrack, { backgroundColor: c.surfaceRaised }]}>
+          <View style={[styles.sliderFill, { width: left + 4, backgroundColor: fill }]} />
+        </View>
+        <View pointerEvents="none" style={[styles.sliderThumb, { left, backgroundColor: c.textPrimary, borderColor: fill }]} />
+      </View>
+    </View>
+  );
+}
+const THUMB = 28;
 
 // MARK: Stepper
 
@@ -376,6 +461,11 @@ const styles = StyleSheet.create({
   stepper: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   stepBtn: { width: size.minTap, height: size.minTap, borderRadius: size.minTap / 2, alignItems: 'center', justifyContent: 'center' },
   stepValue: { minWidth: 28, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  sliderHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  sliderHit: { height: size.minTap, justifyContent: 'center' },
+  sliderTrack: { height: 8, borderRadius: 4, overflow: 'hidden', marginHorizontal: THUMB / 2 - 4 },
+  sliderFill: { height: '100%', borderRadius: 4 },
+  sliderThumb: { position: 'absolute', width: THUMB, height: THUMB, borderRadius: THUMB / 2, borderWidth: 3 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -space.sm / 2, rowGap: space.sm },
   tileWrap: { width: '50%', paddingHorizontal: space.sm / 2 },
   ring: { borderWidth: 3, borderRadius: radius.lg + 6, padding: 3 },

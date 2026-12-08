@@ -9,11 +9,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Alarm, alarmStore, dayKey, puzzleRotation, fromDayKey, isPresetSnooze, MAX_ALARMS, newAlarm, occurrences, SNOOZE_MAX_MINUTES, SNOOZE_MIN_MINUTES, SNOOZE_PRESETS, Weekday } from '@/alarms/alarmStore';
 import { alarmDate, dayInitial, dayName, repeatSummary, ringsIn, splitTime, WEEK } from '@/alarms/format';
 import { requestNotificationPermission } from '@/alarms/scheduler';
-import { toneAsset, TONES, ToneId, VOLUMES } from '@/alarms/tones';
+import { toneAsset, TONES, ToneId, VOLUME_RANGE } from '@/alarms/tones';
 import { DatePickerSheet } from '@/components/DatePickerSheet';
 import { PuzzleSettingsSheet } from '@/components/PuzzleSettingsSheet';
 import { confirmAction, notify } from '@/components/dialogs';
-import { ChipRow, Disclosure, Group, PopButton, PuzzlePicker, Row, Section, Stepper, ToggleRow } from '@/components/editorUI';
+import { ChipRow, Disclosure, Slider, Group, PopButton, PuzzlePicker, Row, Section, Stepper, ToggleRow } from '@/components/editorUI';
 import { CalendarIcon } from '@/components/icons';
 import { TimeWheel } from '@/components/TimeWheel';
 import { contentColumn, haptic, PrimaryButton, Squish, Txt } from '@/components/primitives';
@@ -26,6 +26,7 @@ import { fixed, size, space } from '@/theme/tokens';
 type Params = { id: string; date?: string; hour?: string; minute?: string };
 
 const pad2 = (v: number) => String(v).padStart(2, '0');
+const percent = (v: number) => `${Math.round(v * 100)}%`;
 const PREVIEW_MS = 4000;
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** iPhone's spinner shows AM/PM itself; the 24-hour wheels (Android, web) get the time in the user's format. */
@@ -166,10 +167,6 @@ export default function AlarmEditor() {
     patch({ tone });
     playTone(tone, draft.volume);
   };
-  const pickVolume = (volume: number) => {
-    patch({ volume });
-    playTone(draft.tone, volume);
-  };
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -208,8 +205,7 @@ export default function AlarmEditor() {
   const toggleOpen = (k: NonNullable<typeof open>) => setOpen((o) => (o === k ? null : k));
 
   const toneTitle = TONES.find((t) => t.id === draft.tone)?.title ?? 'Classic';
-  const volumeTitle = VOLUMES.find((v) => v.value === draft.volume)?.label ?? 'Loud';
-  const soundSummary = `${toneTitle} tone, ${volumeTitle.toLowerCase()}, ${draft.vibrate ? 'with vibration' : 'no vibration'}`;
+  const soundSummary = `${toneTitle} tone, ${percent(draft.volume)} volume, ${draft.vibrate ? 'with vibration' : 'no vibration'}`;
   const snoozeSummary =
     draft.snoozeLimit === 0
       ? 'Off'
@@ -362,7 +358,16 @@ export default function AlarmEditor() {
 
             <Disclosure title="Sound" open={open === 'sound'} onToggle={() => toggleOpen('sound')} summary={soundSummary}>
               <ChipRow label="Alarm tone" value={draft.tone} onChange={pickTone} options={TONES.map((t) => ({ value: t.id, label: t.title, a11y: `${t.title}, ${t.blurb}. Plays a preview.` }))} />
-              <ChipRow fill label="Volume" value={draft.volume} onChange={pickVolume} options={VOLUMES.map((v) => ({ value: v.value, label: v.label, a11y: `${v.label} volume` }))} />
+              <Slider
+                label="Volume"
+                value={draft.volume}
+                min={VOLUME_RANGE.min}
+                max={VOLUME_RANGE.max}
+                step={VOLUME_RANGE.step}
+                format={percent}
+                onChange={(volume) => patch({ volume })}
+                onCommit={(volume) => playTone(draft.tone, volume)}
+              />
               <ToggleRow title="Vibrate" value={draft.vibrate} onChange={(vibrate) => patch({ vibrate })} />
               <ToggleRow title="Gentle screen" detail="Calmer ringing screen for light sleepers" value={draft.gentle} onChange={(gentle) => patch({ gentle })} />
               <Txt variant="footnote" color={c.textTertiary}>

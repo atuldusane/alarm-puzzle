@@ -24,9 +24,5 @@ export const toneAsset: Record<ToneId, number> = {
   pulse: require('../../assets/sounds/tone_pulse.wav'),
 };
 
-/** In-app ringing volume presets (fraction of the device's volume). */
-export const VOLUMES: { value: number; label: string }[] = [
-  { value: 0.4, label: 'Soft' },
-  { value: 0.7, label: 'Medium' },
-  { value: 1, label: 'Loud' },
-];
+/** In-app ringing volume (share of the device volume) the editor's slider allows. */
+export const VOLUME_RANGE = { min: 0.1, max: 1, step: 0.05 };
