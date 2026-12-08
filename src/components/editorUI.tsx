@@ -2,7 +2,8 @@ import { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import Svg, { Rect } from 'react-native-svg';
-import { DIFFICULTIES, Difficulty, difficultyTitle, kindTitle, PUZZLE_KINDS, PuzzleKind } from '@/puzzle/puzzleKit';
+import { BetaTag } from './SquatLive';
+import { DIFFICULTIES, Difficulty, difficultyTitle, isMoveKind, kindTitle, PUZZLE_KINDS, PuzzleKind } from '@/puzzle/puzzleKit';
 import { useTheme } from '@/theme/theme';
 import { fixed, radius, size, space } from '@/theme/tokens';
 import { ChevronIcon } from './icons';
@@ -183,6 +184,7 @@ export function Stepper({
   max,
   onChange,
   format = String,
+  step = 1,
 }: {
   label: string;
   value: number;
@@ -190,6 +192,8 @@ export function Stepper({
   max: number;
   onChange: (v: number) => void;
   format?: (v: number) => string;
+  /** How much each − / + changes the value. */
+  step?: number;
 }) {
   const set = (v: number) => {
     haptic.tick();
@@ -203,11 +207,11 @@ export function Stepper({
       accessibilityLabel={label}
       accessibilityValue={{ text: format(value) }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-      onAccessibilityAction={(e) => set(value + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
+      onAccessibilityAction={(e) => set(value + (e.nativeEvent.actionName === 'increment' ? step : -step))}
     >
-      <StepButton label="−" disabled={value <= min} onPress={() => set(value - 1)} />
+      <StepButton label="−" disabled={value <= min} onPress={() => set(value - step)} />
       <Txt variant="headline" style={styles.stepValue}>{format(value)}</Txt>
-      <StepButton label="+" disabled={value >= max} onPress={() => set(value + 1)} />
+      <StepButton label="+" disabled={value >= max} onPress={() => set(value + step)} />
     </View>
   );
 }
@@ -242,62 +246,72 @@ export function PuzzlePicker({ value, onChange }: { value: PuzzleKind[] | null; 
     if (!value.includes(k)) return onChange(PUZZLE_KINDS.filter((x) => x === k || value.includes(x)));
     if (value.length > 1) onChange(value.filter((x) => x !== k));
   };
-  return (
-    <View style={styles.tiles} accessibilityLabel="Puzzles, choose one or more">
-      {PUZZLE_KINDS.map((k) => {
-        const selected = !!value?.includes(k);
-        const onlyOne = selected && value?.length === 1;
-        return (
-          <View key={k} style={styles.tileWrap}>
-            <View style={[styles.ring, { borderColor: selected ? c.voltText : 'transparent' }]}>
-              <Squish
-                onPress={() => toggle(k)}
-                accessibilityRole="checkbox"
-                accessibilityLabel={`${kindTitle[k]}, ${kindBlurb[k]}`}
-                accessibilityHint={onlyOne ? 'Your only puzzle. Pick another first, or choose No puzzle.' : undefined}
-                accessibilityState={{ checked: selected }}
-                style={[styles.tile, { backgroundColor: kindColor[k] }, scheme === 'light' && lift]}
-              >
-                <Txt variant="tileLabel" color={fixed.ink}>{kindTitle[k]}</Txt>
-                <Txt variant="footnote" color={fixed.ink}>{kindBlurb[k]}</Txt>
-                <View style={styles.tileArt}>
-                  <View style={{ transform: [{ rotate: '-6deg' }] }}>
-                    <KindIcon kind={k} size={34} />
-                  </View>
-                </View>
-                {selected && (
-                  <View style={[styles.selectedBadge, { backgroundColor: fixed.ink }]}>
-                    <CheckIcon color={fixed.volt} size={18} />
-                  </View>
-                )}
-              </Squish>
-            </View>
-          </View>
-        );
-      })}
-      <View style={styles.tileWrap}>
-        <View style={[styles.ring, { borderColor: offSelected ? c.voltText : 'transparent' }]}>
+  const tile = (k: PuzzleKind) => {
+    const selected = !!value?.includes(k);
+    const onlyOne = selected && value?.length === 1;
+    return (
+      <View key={k} style={styles.tileWrap}>
+        <View style={[styles.ring, { borderColor: selected ? c.voltText : 'transparent' }]}>
           <Squish
-            onPress={() => onChange(null)}
-            accessibilityRole="button"
-            accessibilityLabel="No puzzle, just a Stop button"
-            accessibilityState={{ selected: offSelected }}
-            style={[styles.tile, { backgroundColor: c.surfaceRaised }, scheme === 'light' && lift]}
+            onPress={() => toggle(k)}
+            accessibilityRole="checkbox"
+            accessibilityLabel={`${kindTitle[k]}, ${kindBlurb[k]}`}
+            accessibilityHint={onlyOne ? 'Your only puzzle. Pick another first, or choose No puzzle.' : undefined}
+            accessibilityState={{ checked: selected }}
+            style={[styles.tile, { backgroundColor: kindColor[k] }, scheme === 'light' && lift]}
           >
-            <Txt variant="tileLabel">No puzzle</Txt>
-            <Txt variant="footnote" color={c.textSecondary}>just a Stop button</Txt>
-            <View style={styles.tileArt}>
-              <Svg width={34} height={34} viewBox="0 0 100 100" aria-hidden>
-                <Rect x={22} y={22} width={56} height={56} rx={14} fill={c.textPrimary} />
-              </Svg>
+            <View style={styles.tileTitle}>
+              <Txt variant="tileLabel" color={fixed.ink}>{kindTitle[k]}</Txt>
+              {k === 'squats' && <BetaTag onPop />}
             </View>
-            {offSelected && (
+            <Txt variant="footnote" color={fixed.ink}>{kindBlurb[k]}</Txt>
+            <View style={styles.tileArt}>
+              <View style={{ transform: [{ rotate: '-6deg' }] }}>
+                <KindIcon kind={k} size={34} />
+              </View>
+            </View>
+            {selected && (
               <View style={[styles.selectedBadge, { backgroundColor: fixed.ink }]}>
                 <CheckIcon color={fixed.volt} size={18} />
               </View>
             )}
           </Squish>
         </View>
+      </View>
+    );
+  };
+  return (
+    <View style={styles.picker}>
+      <View style={styles.tiles} accessibilityLabel="Puzzles, choose one or more">
+        {PUZZLE_KINDS.filter((k) => !isMoveKind(k)).map(tile)}
+        <View style={styles.tileWrap}>
+          <View style={[styles.ring, { borderColor: offSelected ? c.voltText : 'transparent' }]}>
+            <Squish
+              onPress={() => onChange(null)}
+              accessibilityRole="button"
+              accessibilityLabel="No puzzle, just a Stop button"
+              accessibilityState={{ selected: offSelected }}
+              style={[styles.tile, { backgroundColor: c.surfaceRaised }, scheme === 'light' && lift]}
+            >
+              <Txt variant="tileLabel">No puzzle</Txt>
+              <Txt variant="footnote" color={c.textSecondary}>just a Stop button</Txt>
+              <View style={styles.tileArt}>
+                <Svg width={34} height={34} viewBox="0 0 100 100" aria-hidden>
+                  <Rect x={22} y={22} width={56} height={56} rx={14} fill={c.textPrimary} />
+                </Svg>
+              </View>
+              {offSelected && (
+                <View style={[styles.selectedBadge, { backgroundColor: fixed.ink }]}>
+                  <CheckIcon color={fixed.volt} size={18} />
+                </View>
+              )}
+            </Squish>
+          </View>
+        </View>
+      </View>
+      <Txt variant="headline" accessibilityRole="header">Movement</Txt>
+      <View style={styles.tiles} accessibilityLabel="Movement, choose one or more">
+        {PUZZLE_KINDS.filter(isMoveKind).map(tile)}
       </View>
     </View>
   );
@@ -320,6 +334,7 @@ export function PopButton({ label, color, onPress, icon }: { label: string; colo
 }
 
 const styles = StyleSheet.create({
+  picker: { gap: space.md },
   section: { gap: space.sm },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   group: { borderRadius: radius.lg, paddingHorizontal: space.lg, borderCurve: 'continuous' },
@@ -340,6 +355,7 @@ const styles = StyleSheet.create({
   tileWrap: { width: '50%', paddingHorizontal: space.sm / 2 },
   ring: { borderWidth: 3, borderRadius: radius.lg + 6, padding: 3 },
   tile: { minHeight: 100, borderRadius: radius.lg, padding: space.md, gap: space.xxs, borderCurve: 'continuous' },
+  tileTitle: { flexDirection: 'row', alignItems: 'center', gap: space.xs, flexWrap: 'wrap' },
   tileArt: { flex: 1, alignItems: 'flex-end', justifyContent: 'flex-end', marginTop: space.xs },
   selectedBadge: { position: 'absolute', top: space.sm, right: space.sm, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   popButton: {

@@ -1,10 +1,12 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { AudioPlayer, useAudioPlayer } from 'expo-audio';
+import { Pedometer } from 'expo-sensors';
+import { squatProfile, useSquatProfile } from '@/puzzle/squatProfile';
 import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, TextStyle, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Alarm, alarmStore, dayKey, puzzleRotation, fromDayKey, MAX_ALARMS, newAlarm, occurrences, SNOOZE_MINUTES, Weekday } from '@/alarms/alarmStore';
+import { Alarm, alarmStore, dayKey, puzzleRotation, fromDayKey, isPresetSnooze, MAX_ALARMS, newAlarm, occurrences, SNOOZE_MAX_MINUTES, SNOOZE_MIN_MINUTES, SNOOZE_PRESETS, Weekday } from '@/alarms/alarmStore';
 import { alarmDate, dayInitial, dayName, repeatSummary, ringsIn, splitTime, WEEK } from '@/alarms/format';
 import { requestNotificationPermission } from '@/alarms/scheduler';
 import { toneAsset, TONES, ToneId, VOLUMES } from '@/alarms/tones';
@@ -16,7 +18,7 @@ import { TimeWheel } from '@/components/TimeWheel';
 import { contentColumn, haptic, PrimaryButton, Squish, Txt } from '@/components/primitives';
 import { kindColor, PuzzleChip } from '@/components/puzzleUI';
 import { useNow } from '@/hooks/useNow';
-import { difficultyTitle, kindsSpoken, kindTitle, PuzzleKind, ROUNDS_MAX, ROUNDS_MIN } from '@/puzzle/puzzleKit';
+import { difficultyTitle, isMoveKind, kindsSpoken, kindTitle, MOVE_RANGE, MoveKind, moveTarget, PuzzleKind, ROUNDS_MAX, ROUNDS_MIN } from '@/puzzle/puzzleKit';
 import { type, useTheme } from '@/theme/theme';
 import { fixed, size, space } from '@/theme/tokens';
 
@@ -32,6 +34,9 @@ const timeLine = (next: Date, now: Date) =>
 const noWebOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as unknown as TextStyle) : undefined;
 
 /** Plays a few seconds of a tone at a volume. A factory (not inline) so the player is only touched outside render. */
+/** Editor row title for each movement's count. */
+const MOVE_ROW: Record<MoveKind, string> = { steps: 'Steps', shake: 'Shakes', squats: 'Squats', jumps: 'Jumps' };
+
 function createTonePreview(player: AudioPlayer) {
   let timer: ReturnType<typeof setTimeout> | null = null;
   const quietly = (fn: () => void) => {
@@ -82,6 +87,8 @@ export default function AlarmEditor() {
 
   const [{ draft: initial, isNew }] = useState(() => initialDraft(params));
   const [draft, setDraft] = useState<Alarm>(initial);
+  /** Custom snooze length picked (or the saved length isn't one of the presets). */
+  const [customSnooze, setCustomSnooze] = useState(() => !isPresetSnooze(initial.snoozeMinutes));
   const patch = (p: Partial<Alarm>) => setDraft((d) => ({ ...d, ...p }));
   const patchPuzzle = (p: Partial<Alarm['puzzle']>) => setDraft((d) => ({ ...d, puzzle: { ...d.puzzle, ...p } }));
 
@@ -145,6 +152,7 @@ export default function AlarmEditor() {
         kind: puzzleRotation.next(draft),
         difficulty: draft.puzzle.difficulty,
         rounds: String(draft.puzzle.rounds),
+        moves: JSON.stringify(draft.puzzle.moves ?? {}),
         gentle: draft.gentle ? '1' : '0',
         label: draft.label.trim() || 'Preview',
         tone: draft.tone,
@@ -185,9 +193,15 @@ export default function AlarmEditor() {
     });
   };
 
-  const choosePuzzles = (kinds: PuzzleKind[] | null) =>
+  const choosePuzzles = (kinds: PuzzleKind[] | null) => {
+    // Steps need Motion & Fitness: ask now, while setting up, rather than when the alarm rings.
+    if (kinds?.includes('steps') && !draft.puzzle.kinds.includes('steps')) Pedometer.requestPermissionsAsync().catch(() => {});
+    // First time picking squats: learn how this person squats.
+    if (kinds?.includes('squats') && !draft.puzzle.kinds.includes('squats') && !squatProfile.get()) router.push('/calibrate-squats');
     setDraft((d) => (kinds ? { ...d, requirePuzzle: true, puzzle: { ...d.puzzle, kinds } } : { ...d, requirePuzzle: false }));
+  };
   const kinds = draft.puzzle.kinds;
+  const squatsCalibrated = useSquatProfile() !== null;
 
   /** Which collapsible row is open; one at a time keeps the screen short. */
   const [open, setOpen] = useState<'stop' | 'sound' | 'snooze' | null>(null);
@@ -314,7 +328,7 @@ export default function AlarmEditor() {
               summaryLabel={draft.requirePuzzle ? `${kindsSpoken(kinds)}, ${difficultyTitle[draft.puzzle.difficulty]}` : 'Stop button'}
               summary={
                 draft.requirePuzzle ? (
-                  <PuzzleChip kinds={kinds} detail={difficultyTitle[draft.puzzle.difficulty].toLowerCase()} />
+                  <PuzzleChip kinds={kinds} detail={kinds.every(isMoveKind) ? undefined : difficultyTitle[draft.puzzle.difficulty].toLowerCase()} />
                 ) : (
                   'Stop button'
                 )
@@ -328,13 +342,38 @@ export default function AlarmEditor() {
                     : 'Pick more than one and the alarm takes turns between them.'}
                 </Txt>
               )}
-              {draft.requirePuzzle && (
+              {draft.requirePuzzle && kinds.some((k) => !isMoveKind(k)) && (
                 <>
                   <DifficultyChips value={draft.puzzle.difficulty} onChange={(difficulty) => patchPuzzle({ difficulty })} />
                   <Row title="Rounds" detail="Puzzles in a row">
                     <Stepper label="Rounds" value={draft.puzzle.rounds} min={ROUNDS_MIN} max={ROUNDS_MAX} onChange={(rounds) => patchPuzzle({ rounds })} />
                   </Row>
                 </>
+              )}
+              {draft.requirePuzzle &&
+                kinds.filter(isMoveKind).map((k) => (
+                  <Row key={k} title={MOVE_ROW[k]} detail="How many to stop the alarm">
+                    <Stepper
+                      label={MOVE_ROW[k]}
+                      value={moveTarget(k, draft.puzzle.difficulty, draft.puzzle.moves)}
+                      min={MOVE_RANGE[k].min}
+                      max={MOVE_RANGE[k].max}
+                      step={MOVE_RANGE[k].step}
+                      onChange={(n) => patchPuzzle({ moves: { ...draft.puzzle.moves, [k]: n } })}
+                    />
+                  </Row>
+                ))}
+              {draft.requirePuzzle && kinds.includes('squats') && (
+                <Row title="Squat calibration" detail={squatsCalibrated ? 'Tuned to how you squat. Recalibrate if squats stop counting.' : 'Not set up yet, so general settings are used'}>
+                  <Squish
+                    onPress={() => router.push('/calibrate-squats')}
+                    accessibilityRole="button"
+                    accessibilityLabel={squatsCalibrated ? 'Recalibrate squats' : 'Set up squat calibration'}
+                    style={[styles.calibrate, { backgroundColor: c.surfaceRaised }]}
+                  >
+                    <Txt variant="button" color={c.textPrimary}>{squatsCalibrated ? 'Recalibrate' : 'Set up'}</Txt>
+                  </Squish>
+                </Row>
               )}
               <PopButton label="Try it" color={kinds.length === 1 ? kindColor[kinds[0]] : fixed.volt} onPress={preview} />
             </Disclosure>
@@ -368,13 +407,33 @@ export default function AlarmEditor() {
                 />
               </Row>
               {draft.snoozeLimit > 0 && (
-                <ChipRow
-                  fill
-                  label="Snooze length"
-                  value={draft.snoozeMinutes}
-                  onChange={(snoozeMinutes) => patch({ snoozeMinutes })}
-                  options={SNOOZE_MINUTES.map((m) => ({ value: m as number, label: `${m} min`, a11y: `${m} minutes` }))}
-                />
+                <>
+                  <ChipRow<number | 'custom'>
+                    fill
+                    label="Snooze length"
+                    value={customSnooze ? 'custom' : draft.snoozeMinutes}
+                    onChange={(v) => {
+                      setCustomSnooze(v === 'custom');
+                      if (v !== 'custom') patch({ snoozeMinutes: v });
+                    }}
+                    options={[
+                      ...SNOOZE_PRESETS.map((m) => ({ value: m as number | 'custom', label: `${m} min`, a11y: `${m} minutes` })),
+                      { value: 'custom', label: 'Custom', a11y: 'Custom length' },
+                    ]}
+                  />
+                  {customSnooze && (
+                    <Row title="Custom length" detail="Minutes before it rings again">
+                      <Stepper
+                        label="Custom snooze length"
+                        value={draft.snoozeMinutes}
+                        min={SNOOZE_MIN_MINUTES}
+                        max={SNOOZE_MAX_MINUTES}
+                        onChange={(snoozeMinutes) => patch({ snoozeMinutes })}
+                        format={(v) => `${v} min`}
+                      />
+                    </Row>
+                  )}
+                </>
               )}
             </Disclosure>
           </Group>
@@ -406,6 +465,7 @@ export default function AlarmEditor() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  calibrate: { minHeight: size.minTap, justifyContent: 'center', paddingHorizontal: space.md, borderRadius: size.minTap / 2 },
   bar: { alignItems: 'center', paddingTop: space.md, paddingBottom: space.xxs },
   scroll: { paddingHorizontal: space.md, paddingTop: space.xs, paddingBottom: space.xxxl, gap: space.xl },
   center: { textAlign: 'center' },

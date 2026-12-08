@@ -43,6 +43,14 @@ export const BellOffIcon = ({ color, size = 22 }: IconProps) => (
   </Svg>
 );
 
+/** Theme: a circle, half filled (light / dark). */
+export const ThemeIcon = ({ color, size = 24 }: IconProps) => (
+  <Svg {...base(size)}>
+    <Circle cx={12} cy={12} r={8.5} {...stroke(color, 2.4)} />
+    <Path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill={color} />
+  </Svg>
+);
+
 export const MoonIcon = ({ color, size = 22 }: IconProps) => (
   <Svg {...base(size)}>
     <Path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" {...stroke(color, 2.2)} />

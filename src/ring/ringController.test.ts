@@ -88,6 +88,15 @@ describe('RingController', () => {
     expect(sound.playing).toBe(false);
     expect(ctl.getSnapshot().phase).toBe('snoozed');
     expect(ctl.getSnapshot().snooze.remaining).toBe(1);
+    expect(ctl.getSnapshot().snooze.minutes).toBe(9);
+  });
+
+  it('snoozes for a length picked while ringing', () => {
+    const { ctl } = setup();
+    ctl.snoozeNow(3);
+    expect(ctl.getSnapshot().phase).toBe('snoozed');
+    expect(ctl.getSnapshot().snooze.minutes).toBe(3);
+    expect(ctl.alarm.snoozeMinutes).toBe(9); // the alarm's own length is unchanged
   });
 
   it('switches memory to math when a screen reader is detected before solving', () => {

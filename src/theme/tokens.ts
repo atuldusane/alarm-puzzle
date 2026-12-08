@@ -51,6 +51,9 @@ export const fixed = {
   popMint: '#7FE3B5', // Shake
   popSun: '#FFD25E', // Colors
   popPeach: '#FFC59E', // Unscramble
+  popTeal: '#5ED6D2', // Steps
+  popRose: '#FF8FA8', // Squats
+  popAmber: '#FFB547', // Jumps
 } as const;
 
 export const palettes = {

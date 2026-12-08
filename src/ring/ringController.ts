@@ -1,4 +1,4 @@
-import { createRng, Difficulty, Puzzle, PuzzleConfig, PuzzleKind, PuzzleSession, Rng, SnoozePolicy, StepResult } from '@/puzzle/puzzleKit';
+import { createRng, Difficulty, MoveKind, Puzzle, PuzzleConfig, PuzzleKind, PuzzleSession, Rng, SnoozePolicy, StepResult } from '@/puzzle/puzzleKit';
 
 export interface AlarmInfo {
   label: string;
@@ -53,6 +53,8 @@ export class RingController {
   private phase: Phase = 'ringing';
   private session: PuzzleSession;
   private readonly snooze: SnoozePolicy;
+  /** Length of the next snooze: the alarm's own until the person picks another while it rings. */
+  private snoozeMinutes: number;
   private idleFraction = 0;
   private lastInteraction: number;
   private snapshot!: RingSnapshot;
@@ -70,6 +72,7 @@ export class RingController {
     this.now = opts.now ?? Date.now;
     this.session = new PuzzleSession(alarm.puzzle, { rng: this.rng, kind: alarm.kind });
     this.snooze = new SnoozePolicy(alarm.snoozeLimit, alarm.snoozeMinutes);
+    this.snoozeMinutes = alarm.snoozeMinutes;
     this.lastInteraction = this.now();
     this.refresh();
   }
@@ -98,8 +101,8 @@ export class RingController {
       snooze: {
         canSnooze: this.snooze.canSnooze,
         remaining: this.snooze.remaining,
-        minutes: this.snooze.minutes,
-        buttonLabel: this.snooze.buttonLabel,
+        minutes: this.snoozeMinutes,
+        buttonLabel: `Snooze · ${this.snoozeMinutes} min (${this.snooze.remaining} left)`,
       },
     };
     this.listeners.forEach((l) => l());
@@ -122,14 +125,23 @@ export class RingController {
     if (on) this.replaceSession({ screenReader: true });
   }
 
-  /** No accelerometer: shake drops out (math if it was the only one). */
+  /** No accelerometer or barometer: shake, squats and jumps drop out (math if nothing else is left). */
   setMotionAvailable(available: boolean) {
     if (!available) this.replaceSession({ noMotion: true });
   }
 
-  private replaceSession(opts: { screenReader?: boolean; noMotion?: boolean }) {
+  /** No step counter (or Motion & Fitness turned off): steps drop out. */
+  setStepsAvailable(available: boolean) {
+    if (!available) this.replaceSession({ noSteps: true });
+  }
+
+  /** Limits found so far; each new one keeps the earlier ones. */
+  private limits: { screenReader?: boolean; noMotion?: boolean; noSteps?: boolean } = {};
+
+  private replaceSession(opts: { screenReader?: boolean; noMotion?: boolean; noSteps?: boolean }) {
     if (this.phase === 'solved') return;
-    const next = new PuzzleSession(this.alarm.puzzle, { ...opts, rng: this.rng, kind: this.alarm.kind });
+    this.limits = { ...this.limits, ...opts };
+    const next = new PuzzleSession(this.alarm.puzzle, { ...this.limits, rng: this.rng, kind: this.alarm.kind });
     if (next.kinds.join() === this.session.kinds.join()) return;
     this.session = next;
     this.refresh();
@@ -151,8 +163,11 @@ export class RingController {
     this.refresh();
   }
 
-  snoozeNow() {
-    if (!this.snooze.snooze()) return;
+  /** Snooze for `minutes` (whole minutes, at least 1), or the alarm's own length. */
+  snoozeNow(minutes?: number) {
+    if (!this.snooze.canSnooze) return;
+    if (minutes != null && Number.isFinite(minutes) && minutes >= 1) this.snoozeMinutes = Math.round(minutes);
+    this.snooze.snooze();
     this.silence();
     this.phase = 'snoozed';
     this.refresh();
@@ -201,6 +216,10 @@ export class RingController {
   submitText = (t: string) => this.record(this.session.submitText(t));
   tap = (tile: number) => this.record(this.session.tap(tile));
   shake = () => this.record(this.session.shake());
+  /** One squat (or shake) detected. */
+  rep = (kind: MoveKind) => this.record(this.session.rep(kind));
+  /** Steps walked since the movement started. */
+  setReps = (kind: MoveKind, total: number) => this.record(this.session.setReps(kind, total));
 
   private record(result: StepResult): StepResult {
     this.registerInteraction();

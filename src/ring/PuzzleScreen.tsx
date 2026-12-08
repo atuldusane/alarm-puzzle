@@ -13,10 +13,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { contentColumn, haptic, Txt } from '@/components/primitives';
 import { PuzzleChip } from '@/components/puzzleUI';
-import { difficultyTitle, StepResult } from '@/puzzle/puzzleKit';
+import { difficultyTitle, isMoveKind, MoveKind, StepResult } from '@/puzzle/puzzleKit';
 import { useTheme } from '@/theme/theme';
 import { motion, size, space } from '@/theme/tokens';
-import { ColorsBoard, MathPad, PatternGrid, PhraseInput, ScrambleBoard, SequenceGrid, ShakeMeter } from './PuzzleInputs';
+import { ColorsBoard, MathPad, PatternGrid, PhraseInput, ScrambleBoard, SequenceGrid, MoveMeter } from './PuzzleInputs';
 import type { RingController, RingSnapshot } from './ringController';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -78,7 +78,7 @@ export function PuzzleScreen({ ctl, snap }: { ctl: RingController; snap: RingSna
           {/* Header: chip, idle ring, round pills */}
           <View style={{ gap: space.md }}>
             <View style={styles.row}>
-              <PuzzleChip kinds={[snap.kind]} detail={difficultyTitle[snap.difficulty]} />
+              <PuzzleChip kinds={[snap.kind]} detail={isMoveKind(snap.kind) ? undefined : difficultyTitle[snap.difficulty]} />
               <IdleRing fraction={snap.idleFraction} />
             </View>
             <View style={styles.pills} accessible accessibilityLabel={`Round ${snap.round} of ${snap.totalRounds}`}>
@@ -123,7 +123,17 @@ export function PuzzleScreen({ ctl, snap }: { ctl: RingController; snap: RingSna
             {pz.kind === 'scramble' && (
               <ScrambleBoard key={inputKey} problem={pz.problem} tapped={snap.tapped} onTap={(i) => feedback(ctl.tap(i))} />
             )}
-            {pz.kind === 'shake' && <ShakeMeter key={inputKey} problem={pz.problem} shakes={snap.shakes} onShake={() => feedback(ctl.shake())} onCantShake={() => ctl.setMotionAvailable(false)} />}
+            {(pz.kind === 'shake' || pz.kind === 'steps' || pz.kind === 'squats' || pz.kind === 'jumps') && (
+              <MoveMeter
+                key={inputKey}
+                kind={pz.kind}
+                problem={pz.problem}
+                count={snap.shakes}
+                onRep={() => feedback(ctl.rep(pz.kind as MoveKind))}
+                onTotal={(n) => feedback(ctl.setReps(pz.kind as MoveKind, n))}
+                onCantMove={() => (pz.kind === 'steps' ? ctl.setStepsAvailable(false) : ctl.setMotionAvailable(false))}
+              />
+            )}
           </Animated.View>
         </ScrollView>
       </KeyboardAvoidingView>

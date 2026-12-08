@@ -1,5 +1,6 @@
 import { createContext, PropsWithChildren, useContext, useEffect } from 'react';
 import { Appearance, AppState, Platform, TextStyle, useColorScheme } from 'react-native';
+import { ThemePreference, useThemePreference } from './themePreference';
 import { palettes, Scheme } from './tokens';
 
 // MARK: Scheme
@@ -11,37 +12,46 @@ export function SchemeProvider({ scheme, children }: PropsWithChildren<{ scheme:
   return <SchemeOverride.Provider value={scheme}>{children}</SchemeOverride.Provider>;
 }
 
-/** Night comfort (MASTER §3): dark between 9 PM and 7 AM, whatever the system says. */
+/** Night comfort (MASTER §3): with the Auto theme, dark between 9 PM and 7 AM, whatever the system says. */
 const isNight = (d = new Date()) => d.getHours() >= 21 || d.getHours() < 7;
 
+/** What the native chrome should be forced to for a preference right now ('auto' = follow the system). */
+const nativeScheme = (pref: ThemePreference): 'light' | 'dark' | 'auto' =>
+  pref === 'light' ? 'light' : pref === 'dark' ? 'dark' : pref === 'auto' && isNight() ? 'dark' : 'auto';
+
 /**
- * Applies night comfort app-wide, including native chrome (status bar, tab bar, pickers, alerts).
- * Mount once in the root layout.
+ * Applies the theme choice (and night comfort under Auto) app-wide, including native chrome
+ * (status bar, tab bar, pickers, alerts). Mount once in the root layout.
  */
 export function useNightComfort() {
+  const pref = useThemePreference();
   useEffect(() => {
     if (Platform.OS === 'web') return;
-    let current: boolean | null = null;
+    let current: string | null = null;
     const apply = () => {
-      const night = isNight();
-      if (night === current) return;
-      current = night;
-      Appearance.setColorScheme(night ? 'dark' : 'auto');
+      const next = nativeScheme(pref);
+      if (next === current) return;
+      current = next;
+      Appearance.setColorScheme(next);
     };
     apply();
+    if (pref !== 'auto') return; // only Auto changes with the clock
     const id = setInterval(apply, 60_000);
     const sub = AppState.addEventListener('change', (st) => st === 'active' && apply());
     return () => {
       clearInterval(id);
       sub.remove();
     };
-  }, []);
+  }, [pref]);
 }
 
 export function useTheme() {
   const system = useColorScheme();
+  const pref = useThemePreference();
   const override = useContext(SchemeOverride);
-  const scheme: Scheme = override ?? (system === 'light' && !isNight() ? 'light' : 'dark');
+  const scheme: Scheme =
+    override ??
+    (pref === 'light' || pref === 'dark' ? pref : system === 'light' && !(pref === 'auto' && isNight()) ? 'light' : 'dark');
   return { scheme, c: palettes[scheme] };
 }
 

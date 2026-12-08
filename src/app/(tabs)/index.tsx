@@ -17,7 +17,7 @@ import {
   syncSchedule,
 } from '@/alarms/scheduler';
 import { confirmAction, notify } from '@/components/dialogs';
-import { BellOffIcon, CloseIcon, DuplicateIcon, MoonIcon, PlusIcon, TrashIcon } from '@/components/icons';
+import { BellOffIcon, CloseIcon, DuplicateIcon, MoonIcon, PlusIcon, ThemeIcon, TrashIcon } from '@/components/icons';
 import { contentColumn, haptic, lift, PrimaryButton, Squish, Toggle, Txt } from '@/components/primitives';
 import { PuzzleChip } from '@/components/puzzleUI';
 import { Snooz } from '@/components/stickers';
@@ -112,6 +112,11 @@ export default function AlarmsScreen() {
         contentContainerStyle={[styles.scroll, contentColumn, { paddingBottom: space.huge + space.xxxl }]}
         onScrollBeginDrag={() => onRowOpen(null)}
       >
+        <View style={styles.topBar}>
+          <Squish onPress={() => router.push('/settings')} accessibilityRole="button" accessibilityLabel="Theme" scaleTo={0.9} style={styles.addButton}>
+            <ThemeIcon color={c.textSecondary} size={22} />
+          </Squish>
+        </View>
         {next ? <NextUp alarm={next.alarm} at={next.at} now={now} /> : alarms.length === 0 ? <EmptyState /> : <AllOff />}
 
         {permission.status !== 'granted' && permission.status !== null && alarms.length > 0 && (
@@ -531,6 +536,7 @@ const styles = StyleSheet.create({
   center: { textAlign: 'center' },
   hero: { gap: space.xs, paddingTop: space.xxl, paddingBottom: space.md, alignItems: 'center' },
   listHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  topBar: { flexDirection: 'row', justifyContent: 'flex-end', marginBottom: -space.xl },
   list: { gap: space.sm },
   measure: { maxWidth: 320 },
   emptyAction: { alignSelf: 'stretch', marginTop: space.xs },

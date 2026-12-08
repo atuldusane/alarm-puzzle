@@ -8,7 +8,7 @@ import { alarmStore, DEFAULT_SNOOZE_MINUTES, puzzleRotation } from '@/alarms/ala
 import { clearDelivered, ringState } from '@/alarms/scheduler';
 import { isToneId, ToneId } from '@/alarms/tones';
 import { setRingOpen } from '@/alarms/useAlarmRuntime';
-import { DIFFICULTIES, Difficulty, makeConfig, normalizeKinds, ROUNDS_MAX, ROUNDS_MIN } from '@/puzzle/puzzleKit';
+import { DIFFICULTIES, Difficulty, makeConfig, normalizeKinds, normalizeMoves, ROUNDS_MAX, ROUNDS_MIN } from '@/puzzle/puzzleKit';
 import { GoodMorningScreen, SnoozedScreen } from '@/ring/AfterScreens';
 import { PuzzleScreen } from '@/ring/PuzzleScreen';
 import { RingingScreen } from '@/ring/RingingScreen';
@@ -16,6 +16,15 @@ import type { AlarmInfo } from '@/ring/ringController';
 import { useRingController } from '@/ring/useRingController';
 import { SchemeProvider } from '@/theme/theme';
 import { palettes } from '@/theme/tokens';
+
+/** Custom movement counts passed to a preview, or none. */
+const parseMoves = (raw?: string) => {
+  try {
+    return normalizeMoves(raw ? JSON.parse(raw) : undefined);
+  } catch {
+    return undefined;
+  }
+};
 
 type Params = {
   /** A real alarm going off. */
@@ -29,6 +38,8 @@ type Params = {
   kind?: string;
   difficulty?: string;
   rounds?: string;
+  /** Custom movement counts, as JSON. */
+  moves?: string;
   gentle?: string;
   label?: string;
   tone?: string;
@@ -69,7 +80,7 @@ export default function RingRoute() {
     return {
       id: null,
       label: params.label || 'Preview',
-      puzzle: makeConfig(kinds, difficulty, clamp(Number(params.rounds ?? 2) || 2, ROUNDS_MIN, ROUNDS_MAX)),
+      puzzle: { ...makeConfig(kinds, difficulty, clamp(Number(params.rounds ?? 2) || 2, ROUNDS_MIN, ROUNDS_MAX)), moves: parseMoves(params.moves) },
       kind: kinds.find((k) => k === params.kind),
       snoozeLimit: 3,
       snoozeMinutes: DEFAULT_SNOOZE_MINUTES,

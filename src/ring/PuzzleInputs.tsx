@@ -1,10 +1,10 @@
-import { Accelerometer } from 'expo-sensors';
-import { useEffect, useRef, useState } from 'react';
+import { Accelerometer, Pedometer } from 'expo-sensors';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { haptic, PrimaryButton, Squish, Txt } from '@/components/primitives';
-import { CheckIcon as Check } from '@/components/puzzleUI';
+import { CheckIcon as Check, kindColor } from '@/components/puzzleUI';
 import {
   ColorName,
   ColorsProblem,
@@ -15,9 +15,14 @@ import {
   PhraseProblem,
   ScrambleProblem,
   SequenceProblem,
+  MoveKind,
+  MoveProblem,
   ShakeDetector,
-  ShakeProblem,
+  SquatHeightCounter,
+  JumpDetector,
 } from '@/puzzle/puzzleKit';
+import { squatProfile, watchHeight } from '@/puzzle/squatProfile';
+import { JUMP_STEPS, SquatHowTo, SquatLight, type SquatStage } from '@/components/SquatLive';
 import { maxScale, numeric, type, useTheme } from '@/theme/theme';
 import { fixed, layout, radius, size, space } from '@/theme/tokens';
 
@@ -392,38 +397,96 @@ export function ScrambleBoard({ problem, tapped, onTap }: { problem: ScramblePro
   );
 }
 
-// MARK: Shake
+// MARK: Movement (shake, steps, squats, jumps)
 
-/** `onCantShake`: the visible alternative to the gesture (switches to math). */
-export function ShakeMeter({ problem, shakes, onShake, onCantShake }: { problem: ShakeProblem; shakes: number; onShake: () => void; onCantShake: () => void }) {
+const MOVE_COPY: Record<MoveKind, { title: string; unit: string; units: string; hint?: string }> = {
+  shake: { title: 'Shake your phone', unit: 'shake', units: 'shakes' },
+  steps: { title: 'Get up and walk', unit: 'step', units: 'steps', hint: 'Keep your phone with you. Steps can take a few seconds to show up.' },
+  squats: { title: 'Squat it out', unit: 'squat', units: 'squats' },
+  jumps: { title: 'Jump it out', unit: 'jump', units: 'jumps' },
+};
+
+/**
+ * Counts movement toward the target. Shake reads the accelerometer, squats the barometer (height); steps read the
+ * step counter (a running total). `onCantMove`: the visible alternative (switches to math).
+ */
+export function MoveMeter({
+  kind,
+  problem,
+  count,
+  onRep,
+  onTotal,
+  onCantMove,
+}: {
+  kind: MoveKind;
+  problem: MoveProblem;
+  count: number;
+  onRep: () => void;
+  onTotal: (total: number) => void;
+  onCantMove: () => void;
+}) {
   const { c } = useTheme();
-  const shake = useRef(onShake);
+  const rep = useRef(onRep);
+  // Squats count by height: the calibrated height, or the default.
+  const squatTarget = useMemo(() => squatProfile.target(), []);
+  const [squat, setSquat] = useState<{ dropM: number; stage: SquatStage }>({ dropM: 0, stage: 'settling' });
+  const total = useRef(onTotal);
   useEffect(() => {
-    shake.current = onShake;
+    rep.current = onRep;
+    total.current = onTotal;
   });
 
   useEffect(() => {
-    const detector = new ShakeDetector();
-    Accelerometer.setUpdateInterval(50);
+    if (kind === 'steps') {
+      const sub = Pedometer.watchStepCount(({ steps }) => total.current(steps));
+      return () => sub.remove();
+    }
+    if (kind === 'squats') {
+      const counter = new SquatHeightCounter(squatTarget);
+      return watchHeight((altitudeM, atMs) => {
+        const counted = counter.sample(altitudeM, atMs);
+        setSquat({ dropM: counter.dropM, stage: counter.stage });
+        if (counted) {
+          haptic.success(); // you can feel it counted without looking
+          rep.current();
+        }
+      });
+    }
+    const detector = kind === 'jumps' ? new JumpDetector() : new ShakeDetector();
+    Accelerometer.setUpdateInterval(kind === 'jumps' ? 20 : 50);
     const sub = Accelerometer.addListener(({ x, y, z }) => {
-      if (detector.sample(x, y, z, Date.now())) shake.current();
+      if (detector.sample(x, y, z, Date.now())) {
+        if (kind === 'jumps') haptic.success(); // feel each jump count without looking
+        rep.current();
+      }
     });
     return () => sub.remove();
-  }, []);
+  }, [kind, squatTarget]);
 
-  const left = Math.max(0, problem.target - shakes);
+  const copy = MOVE_COPY[kind];
+  const left = Math.max(0, problem.target - count);
   return (
     <View style={{ gap: space.lg }}>
-      <Txt variant="title" accessibilityRole="header">Shake your phone</Txt>
-      <View style={[styles.shakeCard, { backgroundColor: c.surface }]} accessible accessibilityLabel={`${left} shakes to go`} accessibilityLiveRegion="polite">
+      <View style={{ gap: space.xxs }}>
+        <Txt variant="title" accessibilityRole="header">{copy.title}</Txt>
+        {kind === 'squats' ? <SquatHowTo compact /> : kind === 'jumps' ? <SquatHowTo compact steps={JUMP_STEPS} /> : copy.hint && <Txt variant="subheadline" color={c.textSecondary}>{copy.hint}</Txt>}
+      </View>
+      <View
+        style={[styles.shakeCard, { backgroundColor: c.surface }]}
+        accessible
+        accessibilityLabel={`${left} ${left === 1 ? copy.unit : copy.units} to go`}
+        accessibilityLiveRegion="polite"
+      >
         <Text style={[numeric(96), { color: c.textPrimary }]} maxFontSizeMultiplier={maxScale.numeric}>{left}</Text>
-        <Txt variant="headline" color={c.textSecondary}>to go</Txt>
+        <Txt variant="headline" color={c.textSecondary}>{left === 1 ? copy.unit : copy.units} to go</Txt>
+        <Txt variant="footnote" color={c.textTertiary} style={styles.tabular}>{Math.min(count, problem.target)} / {problem.target}</Txt>
       </View>
       <View style={[styles.track, { backgroundColor: c.surfaceRaised }]}>
-        <View style={[styles.fill, { width: `${(100 * shakes) / problem.target}%`, backgroundColor: fixed.popMint }]} />
+        <View style={[styles.fill, { width: `${Math.min(100, (100 * count) / problem.target)}%`, backgroundColor: kindColor[kind] }]} />
       </View>
-      <Squish onPress={onCantShake} hapticOnPress={false} accessibilityRole="button" style={styles.cantShake}>
-        <Txt variant="subheadline" color={c.textSecondary}>Can’t shake? Do math instead</Txt>
+      {kind === 'squats' && <SquatLight dropM={squat.dropM} targetM={squatTarget} stage={squat.stage} />}
+      <Squish onPress={onCantMove} hapticOnPress={false} accessibilityRole="button" style={styles.cantShake}>
+        <Txt variant="subheadline" color={c.textSecondary}>Can’t do this right now? Do math instead</Txt>
       </Squish>
     </View>
   );
@@ -437,6 +500,7 @@ const styles = StyleSheet.create({
   letter: { minHeight: size.puzzleKey, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', borderCurve: 'continuous' },
   shakeCard: { minHeight: 200, borderRadius: radius.xl, alignItems: 'center', justifyContent: 'center', borderCurve: 'continuous' },
   cantShake: { minHeight: size.minTap, alignItems: 'center', justifyContent: 'center' },
+  tabular: { fontVariant: ['tabular-nums'] },
   track: { height: 16, borderRadius: 8, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 8 },
   answer: { minHeight: 72, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', borderCurve: 'continuous' },

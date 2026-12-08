@@ -1,5 +1,5 @@
 import { AudioPlayer, setAudioModeAsync, useAudioPlayer } from 'expo-audio';
-import { Accelerometer } from 'expo-sensors';
+import { Accelerometer, Barometer, Pedometer } from 'expo-sensors';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, Vibration } from 'react-native';
 import { toneAsset, ToneId } from '@/alarms/tones';
@@ -68,10 +68,18 @@ export function useRingController(alarm: AlarmInfo & { tone: ToneId }) {
 
   useEffect(() => {
     AccessibilityInfo.isScreenReaderEnabled().then((on) => ctl.setScreenReader(on));
-    if (alarm.puzzle.kinds.includes('shake')) {
-      Accelerometer.isAvailableAsync()
-        .then((ok) => ctl.setMotionAvailable(ok))
+    if (alarm.puzzle.kinds.some((k) => k === 'shake' || k === 'squats' || k === 'jumps')) {
+      // Shake and jumps need the accelerometer; squats need the barometer (they count by height).
+      Promise.all([Accelerometer.isAvailableAsync(), Barometer.isAvailableAsync()])
+        .then(([acc, baro]) => ctl.setMotionAvailable(acc && baro))
         .catch(() => ctl.setMotionAvailable(false));
+    }
+    if (alarm.puzzle.kinds.includes('steps')) {
+      // Needs the step counter and Motion & Fitness permission; otherwise steps drop out.
+      Pedometer.isAvailableAsync()
+        .then(async (ok) => ok && (await Pedometer.getPermissionsAsync()).granted)
+        .then((ok) => ctl.setStepsAvailable(ok))
+        .catch(() => ctl.setStepsAvailable(false));
     }
   }, [ctl, alarm.puzzle.kinds]);
 

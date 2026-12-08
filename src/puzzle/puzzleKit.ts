@@ -1,10 +1,14 @@
 // Pure puzzle logic for the alarm-dismiss flow. No React, fully unit-tested.
 // Spec: design-system/alarm-clock/pages/ringing-puzzle.md
 
-export type PuzzleKind = 'math' | 'sequence' | 'pattern' | 'phrase' | 'colors' | 'scramble' | 'shake';
+export type PuzzleKind = 'math' | 'sequence' | 'pattern' | 'phrase' | 'colors' | 'scramble' | MoveKind;
+/** Movement: get up and move the phone instead of solving something. */
+export type MoveKind = 'steps' | 'shake' | 'squats' | 'jumps';
 export type Difficulty = 'easy' | 'medium' | 'hard';
 
-export const PUZZLE_KINDS: PuzzleKind[] = ['math', 'sequence', 'pattern', 'phrase', 'colors', 'scramble', 'shake'];
+export const MOVE_KINDS: MoveKind[] = ['steps', 'shake', 'squats', 'jumps'];
+export const PUZZLE_KINDS: PuzzleKind[] = ['math', 'sequence', 'pattern', 'phrase', 'colors', 'scramble', ...MOVE_KINDS];
+export const isMoveKind = (k: PuzzleKind): k is MoveKind => (MOVE_KINDS as readonly PuzzleKind[]).includes(k);
 /** Can't be played without seeing the screen; screen-reader users get math instead. */
 const VISUAL_ONLY: PuzzleKind[] = ['pattern', 'colors'];
 export const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
@@ -17,6 +21,9 @@ export const kindTitle: Record<PuzzleKind, string> = {
   colors: 'Colors',
   scramble: 'Unscramble',
   shake: 'Shake',
+  steps: 'Steps',
+  squats: 'Squats',
+  jumps: 'Jumps',
 };
 /** Display name for an alarm's puzzle choice: the kind, or "Mix" when several take turns. */
 export const kindsTitle = (kinds: readonly PuzzleKind[]) => (kinds.length === 1 ? kindTitle[kinds[0]] : 'Mix');
@@ -34,6 +41,35 @@ export const patternLitCount: Record<Difficulty, number> = { easy: 3, medium: 4,
 export const colorsCount: Record<Difficulty, number> = { easy: 3, medium: 5, hard: 7 };
 export const colorsOptions: Record<Difficulty, number> = { easy: 3, medium: 4, hard: 6 };
 export const shakeTarget: Record<Difficulty, number> = { easy: 15, medium: 30, hard: 50 };
+
+/** How many of each movement the person can ask for (editor stepper), and the default. */
+export const MOVE_RANGE: Record<MoveKind, { min: number; max: number; step: number; fallback: number }> = {
+  steps: { min: 10, max: 200, step: 10, fallback: 30 },
+  shake: { min: 5, max: 100, step: 5, fallback: 30 },
+  squats: { min: 5, max: 50, step: 1, fallback: 10 },
+  jumps: { min: 5, max: 50, step: 1, fallback: 10 },
+};
+/** Custom movement counts saved on an alarm. Missing: the default (shake follows difficulty). */
+export type MoveCounts = Partial<Record<MoveKind, number>>;
+export const clampMove = (k: MoveKind, n: number) => {
+  const r = MOVE_RANGE[k];
+  return Math.min(r.max, Math.max(r.min, Math.round(n)));
+};
+export const moveTarget = (k: MoveKind, d: Difficulty, moves?: MoveCounts) => {
+  const n = moves?.[k];
+  if (typeof n === 'number' && Number.isFinite(n)) return clampMove(k, n);
+  return k === 'shake' ? shakeTarget[d] : MOVE_RANGE[k].fallback;
+};
+/** Valid custom counts only (saved data may hold anything). */
+export function normalizeMoves(raw: unknown): MoveCounts | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const out: MoveCounts = {};
+  for (const k of MOVE_KINDS) {
+    const n = (raw as Record<string, unknown>)[k];
+    if (typeof n === 'number' && Number.isFinite(n)) out[k] = clampMove(k, n);
+  }
+  return Object.keys(out).length ? out : undefined;
+}
 
 export const easier = (d: Difficulty): Difficulty => (d === 'hard' ? 'medium' : 'easy');
 
@@ -214,8 +250,10 @@ export function makeScramble(d: Difficulty, rng: Rng, avoid: readonly string[] =
 // Shake: move the phone until the counter fills.
 
 export interface ShakeProblem { target: number }
+/** Steps / squats / jumps: reach the target count. */
+export type MoveProblem = ShakeProblem;
 
-export const makeShake = (d: Difficulty): ShakeProblem => ({ target: shakeTarget[d] });
+export const makeShake = (d: Difficulty, moves?: MoveCounts): ShakeProblem => ({ target: moveTarget('shake', d, moves) });
 
 /** Turns accelerometer samples (in g) into discrete shakes. */
 export class ShakeDetector {
@@ -231,6 +269,127 @@ export class ShakeDetector {
   }
 }
 
+/**
+ * Turns accelerometer samples (in g, about 50 a second) into jumps. In the air the phone is
+ * weightless (close to 0 g) for a moment; landing is a sharp jolt. A jump is at least `minAirMs` of
+ * near-weightlessness followed within `landWithinMs` by a landing. Moving the phone by hand can't
+ * make it weightless, so it can't fake a jump.
+ */
+export class JumpDetector {
+  static readonly airG = 0.35;
+  static readonly landG = 1.8;
+  static readonly minAirMs = 80;
+  static readonly landWithinMs = 600;
+  static readonly minGapMs = 400;
+  private airSince: number | null = null;
+  private airedAt: number | null = null;
+  private last = -Infinity;
+
+  /** True when this sample completes a jump (the landing). */
+  sample(x: number, y: number, z: number, atMs: number): boolean {
+    const g = Math.hypot(x, y, z);
+    if (g < JumpDetector.airG) {
+      if (this.airSince == null) this.airSince = atMs;
+      if (atMs - this.airSince >= JumpDetector.minAirMs) this.airedAt = atMs;
+      return false;
+    }
+    this.airSince = null;
+    if (this.airedAt == null) return false;
+    if (atMs - this.airedAt > JumpDetector.landWithinMs) {
+      this.airedAt = null;
+      return false;
+    }
+    if (g < JumpDetector.landG) return false;
+    this.airedAt = null;
+    if (atMs - this.last < JumpDetector.minGapMs) return false;
+    this.last = atMs;
+    return true;
+  }
+}
+
+/**
+ * Counts squats by height alone, from the barometer (relative altitude in metres; it updates about
+ * once a second and jitters by a few centimetres). A squat counts the moment the phone has dropped
+ * `targetM` below standing height; standing back up most of the way arms it for the next one.
+ * Standing height follows slow pressure drift (weather, air conditioning) while standing.
+ */
+export class SquatHeightCounter {
+  /** Back up to within this share of the target from standing height: ready for the next squat. */
+  static readonly rearmShare = 0.35;
+  /** How quickly standing height follows slow drift while standing (seconds). */
+  static readonly driftS = 8;
+
+  private standing: number | null = null;
+  private lastAt = 0;
+  private armed = true;
+  /** Readings in a row near standing height: enough of them and standing height is known. */
+  private settled = 0;
+  /** Readings near standing height needed before saying "go down" (about 2 seconds). */
+  static readonly settleReadings = 2;
+  /** How far below standing height the phone is now (metres). */
+  dropM = 0;
+
+  constructor(readonly targetM: number) {}
+
+  /** True when this reading completes a squat. */
+  sample(altitudeM: number, atMs: number): boolean {
+    if (this.standing == null) {
+      this.standing = altitudeM;
+      this.lastAt = atMs;
+      return false;
+    }
+    const dt = Math.max(0, (atMs - this.lastAt) / 1000);
+    this.lastAt = atMs;
+    this.dropM = this.standing - altitudeM;
+    const nearTop = this.dropM <= this.targetM * SquatHeightCounter.rearmShare;
+    if (nearTop) {
+      // Standing: follow slow drift. Standing up taller than before (e.g. started from sitting) resets it.
+      if (altitudeM > this.standing) this.standing = altitudeM;
+      else this.standing += (altitudeM - this.standing) * (1 - Math.exp(-dt / SquatHeightCounter.driftS));
+      this.dropM = this.standing - altitudeM;
+      this.armed = true;
+      this.settled += 1;
+      return false;
+    }
+    if (this.armed && this.dropM >= this.targetM) {
+      this.armed = false;
+      return true;
+    }
+    return false;
+  }
+
+  /** Down at squat height and already counted: waiting to stand back up. */
+  get holding() {
+    return !this.armed;
+  }
+
+  /**
+   * What the person should do now:
+   * settling: stand still while standing height is measured; go: start the squat;
+   * down: on the way down; counted: reached the height, stand back up.
+   */
+  get stage(): 'settling' | 'go' | 'down' | 'counted' {
+    if (!this.armed) return 'counted';
+    if (this.settled < SquatHeightCounter.settleReadings) return 'settling';
+    return this.dropM > this.targetM * SquatHeightCounter.rearmShare ? 'down' : 'go';
+  }
+}
+
+/** Squat height to count when there's no calibration, metres. */
+export const DEFAULT_SQUAT_DEPTH_M = 0.25;
+/** Calibrated targets stay within this range, metres. */
+export const SQUAT_DEPTH_RANGE = { min: 0.15, max: 0.5 };
+/** The target is this share of a person's usual squat, so a sleepy, shallower one still counts. */
+export const SQUAT_DEPTH_SHARE = 0.65;
+
+/** The height to count from calibration squats' deepest drops (median, so one odd squat can't skew it). */
+export function squatTargetFrom(drops: readonly number[]): number {
+  const a = [...drops].sort((x, y) => x - y);
+  const m = a.length >> 1;
+  const typical = a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+  return Math.min(SQUAT_DEPTH_RANGE.max, Math.max(SQUAT_DEPTH_RANGE.min, typical * SQUAT_DEPTH_SHARE));
+}
+
 const normalize = (s: string) =>
   s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').split(/\s+/).filter(Boolean).join(' ');
 
@@ -243,10 +402,13 @@ export type Puzzle =
   | { kind: 'phrase'; problem: PhraseProblem }
   | { kind: 'colors'; problem: ColorsProblem }
   | { kind: 'scramble'; problem: ScrambleProblem }
-  | { kind: 'shake'; problem: ShakeProblem };
+  | { kind: 'shake'; problem: ShakeProblem }
+  | { kind: 'steps'; problem: MoveProblem }
+  | { kind: 'squats'; problem: MoveProblem }
+  | { kind: 'jumps'; problem: MoveProblem };
 
 /** `used`: phrases / words already shown this alarm, so rounds don't repeat. `lines`: affirmations this round. */
-export function makePuzzle(kind: PuzzleKind, d: Difficulty, rng: Rng, used: readonly string[] = [], lines = 1): Puzzle {
+export function makePuzzle(kind: PuzzleKind, d: Difficulty, rng: Rng, used: readonly string[] = [], lines = 1, moves?: MoveCounts): Puzzle {
   switch (kind) {
     case 'math': return { kind, problem: makeMath(d, rng) };
     case 'sequence': return { kind, problem: makeSequence(d, rng) };
@@ -254,14 +416,17 @@ export function makePuzzle(kind: PuzzleKind, d: Difficulty, rng: Rng, used: read
     case 'phrase': return { kind, problem: makePhrase(d, rng, used, lines) };
     case 'colors': return { kind, problem: makeColors(d, rng) };
     case 'scramble': return { kind, problem: makeScramble(d, rng, used) };
-    case 'shake': return { kind, problem: makeShake(d) };
+    case 'shake': return { kind, problem: makeShake(d, moves) };
+    case 'steps':
+    case 'squats':
+    case 'jumps': return { kind, problem: { target: moveTarget(kind, d, moves) } };
   }
 }
 
 // MARK: Session
 
 /** `kinds`: one or more puzzles; with several, each time the alarm goes off uses the next one in turn. */
-export interface PuzzleConfig { kinds: PuzzleKind[]; difficulty: Difficulty; rounds: number }
+export interface PuzzleConfig { kinds: PuzzleKind[]; difficulty: Difficulty; rounds: number; moves?: MoveCounts }
 export const ROUNDS_MIN = 1;
 export const ROUNDS_MAX = 5;
 
@@ -310,29 +475,36 @@ export class PuzzleSession {
   misses = 0;
   /** Tiles / buttons answered correctly so far this round. */
   tapped: number[] = [];
-  /** Shake puzzle: shakes counted so far this round. */
+  /** Movement (shake, steps, squats, jumps): count so far this round. */
   shakes = 0;
   isSolved = false;
   private rng: Rng;
   /** Phrases and words already shown this alarm, so rounds never repeat. */
   private used: string[] = [];
+  private moves?: MoveCounts;
 
   /**
    * screenReader: visual-only puzzles are dropped, so the alarm is always solvable.
-   * noMotion: no accelerometer (simulator, broken sensor) — shake is dropped.
+   * noMotion: no accelerometer or barometer (simulator, broken sensor) — shake, squats and jumps are dropped.
+   * noSteps: no step counter, or Motion & Fitness turned off — steps are dropped.
    * If nothing playable is left, math stands in.
    * kind: the one puzzle every round of this alarm uses (see `nextKind`); defaults to the first.
    */
-  constructor(config: PuzzleConfig, opts: { screenReader?: boolean; noMotion?: boolean; rng?: Rng; kind?: PuzzleKind } = {}) {
+  constructor(config: PuzzleConfig, opts: { screenReader?: boolean; noMotion?: boolean; noSteps?: boolean; rng?: Rng; kind?: PuzzleKind } = {}) {
     const playable = normalizeKinds(config.kinds).filter(
-      (k) => !(opts.screenReader && VISUAL_ONLY.includes(k)) && !(opts.noMotion && k === 'shake'),
+      (k) =>
+        !(opts.screenReader && VISUAL_ONLY.includes(k)) &&
+        !(opts.noMotion && (k === 'shake' || k === 'squats' || k === 'jumps')) &&
+        !(opts.noSteps && k === 'steps'),
     );
     this.kinds = playable.length ? playable : ['math'];
-    this.totalRounds = makeConfig(this.kinds, config.difficulty, config.rounds).rounds;
     this.difficulty = config.difficulty;
+    this.moves = config.moves;
     this.rng = opts.rng ?? createRng();
     // The chosen kind if still playable, otherwise the next playable one in turn.
     this.kind = opts.kind && this.kinds.includes(opts.kind) ? opts.kind : nextKind(this.kinds, opts.kind);
+    // Movement is one go of the chosen count; rounds are for puzzles.
+    this.totalRounds = isMoveKind(this.kind) ? 1 : makeConfig(this.kinds, config.difficulty, config.rounds).rounds;
     this.puzzle = this.nextPuzzle();
   }
 
@@ -395,13 +567,24 @@ export class PuzzleSession {
 
   /** One detected shake. Shakes can't be wrong. */
   shake(): StepResult {
-    if (this.isSolved || this.puzzle.kind !== 'shake') return 'wrong';
-    this.shakes += 1;
+    return this.rep('shake');
+  }
+
+  /** One detected shake or squat. Movement can't be wrong. */
+  rep(kind: MoveKind): StepResult {
+    return this.setReps(kind, this.shakes + 1);
+  }
+
+  /** Steps: the step counter reports a running total since the puzzle started. */
+  setReps(kind: MoveKind, total: number): StepResult {
+    if (this.isSolved || this.puzzle.kind !== kind) return 'wrong';
+    if (total <= this.shakes) return 'progress';
+    this.shakes = total;
     return this.shakes >= this.puzzle.problem.target ? this.advance() : 'progress';
   }
 
   private nextPuzzle(): Puzzle {
-    const p = makePuzzle(this.kind, this.difficulty, this.rng, this.used, affirmationsPerRound(this.totalRounds));
+    const p = makePuzzle(this.kind, this.difficulty, this.rng, this.used, affirmationsPerRound(this.totalRounds), this.moves);
     if (p.kind === 'phrase') this.used.push(...p.problem.phrases);
     if (p.kind === 'scramble') this.used.push(p.problem.word);
     return p;

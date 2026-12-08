@@ -1,6 +1,6 @@
 import Storage from 'expo-sqlite/kv-store';
 import { useSyncExternalStore } from 'react';
-import { makeConfig, nextKind, normalizeKinds, PuzzleConfig, PuzzleKind, PUZZLE_KINDS } from '@/puzzle/puzzleKit';
+import { makeConfig, nextKind, normalizeKinds, normalizeMoves, PuzzleConfig, PuzzleKind, PUZZLE_KINDS } from '@/puzzle/puzzleKit';
 import { isToneId, ToneId } from './tones';
 
 /** 0 = Sunday … 6 = Saturday. Empty = one-time alarm. */
@@ -35,13 +35,19 @@ const KEY = 'alarms.v1';
  */
 export const MAX_ALARMS = 10;
 
-/** Snooze lengths offered in the editor, in minutes. */
-export const SNOOZE_MINUTES = [3, 5, 10, 15] as const;
+/** Quick snooze lengths, in minutes. Any whole length in the range below can be set as a custom one. */
+export const SNOOZE_PRESETS = [3, 5, 10, 15] as const;
+export const isPresetSnooze = (m: number) => (SNOOZE_PRESETS as readonly number[]).includes(m);
+/** Lengths to offer when snoozing a ringing alarm: the presets plus the alarm's own, in order. */
+export const snoozeChoices = (own: number) => [...new Set([...SNOOZE_PRESETS, own])].sort((a, b) => a - b);
+
+/** Snooze length range for a custom length, in whole minutes. */
+export const SNOOZE_MIN_MINUTES = 1;
+export const SNOOZE_MAX_MINUTES = 30;
 export const DEFAULT_SNOOZE_MINUTES = 10;
 
-/** Closest offered snooze length (older alarms may hold a value that is no longer offered, e.g. 9). */
-const nearestSnooze = (m: number) =>
-  SNOOZE_MINUTES.reduce((best, x) => (Math.abs(x - m) < Math.abs(best - m) ? x : best), DEFAULT_SNOOZE_MINUTES);
+/** Whole minutes within the allowed range (saved data may hold anything). */
+const clampSnooze = (m: number) => Math.min(SNOOZE_MAX_MINUTES, Math.max(SNOOZE_MIN_MINUTES, Math.round(m)));
 
 export const makeId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -73,11 +79,10 @@ function migrate(raw: Partial<Alarm>): Alarm {
     difficulty: saved.difficulty ?? base.puzzle.difficulty,
     rounds: saved.rounds ?? base.puzzle.rounds,
     kinds: normalizeKinds(saved.kinds ?? (saved.kind ? [saved.kind] : base.puzzle.kinds)),
+    moves: normalizeMoves(saved.moves),
   };
   if (typeof a.volume !== 'number' || !(a.volume > 0)) a.volume = base.volume;
-  if (!(SNOOZE_MINUTES as readonly number[]).includes(a.snoozeMinutes)) {
-    a.snoozeMinutes = typeof a.snoozeMinutes === 'number' ? nearestSnooze(a.snoozeMinutes) : DEFAULT_SNOOZE_MINUTES;
-  }
+  a.snoozeMinutes = typeof a.snoozeMinutes === 'number' && Number.isFinite(a.snoozeMinutes) ? clampSnooze(a.snoozeMinutes) : DEFAULT_SNOOZE_MINUTES;
   return a;
 }
 

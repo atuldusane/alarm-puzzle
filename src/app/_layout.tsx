@@ -31,6 +31,8 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, statusBarStyle: scheme === 'dark' ? 'light' : 'dark' }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="alarm/[id]" options={{ presentation: 'modal', contentStyle: { backgroundColor: c.bg } }} />
+        <Stack.Screen name="settings" options={{ presentation: 'modal', contentStyle: { backgroundColor: c.bg } }} />
+        <Stack.Screen name="calibrate-squats" options={{ presentation: 'modal', contentStyle: { backgroundColor: c.bg } }} />
         <Stack.Screen
           name="ring"
           options={{ presentation: 'fullScreenModal', gestureEnabled: false, animation: 'fade', statusBarStyle: 'light', statusBarHidden: true }}

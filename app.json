@@ -65,6 +65,12 @@
         }
       ],
       "expo-asset",
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "UpHype counts your steps so a movement alarm stops once you're up and walking."
+        }
+      ],
       "expo-sqlite",
       "@react-native-community/datetimepicker",
       "./plugins/withNoScriptSandbox",

@@ -14,6 +14,9 @@ export const kindColor: Record<PuzzleKind, string> = {
   colors: fixed.popSun,
   scramble: fixed.popPeach,
   shake: fixed.popMint,
+  steps: fixed.popTeal,
+  squats: fixed.popRose,
+  jumps: fixed.popAmber,
 };
 
 export const kindBlurb: Record<PuzzleKind, string> = {
@@ -24,6 +27,9 @@ export const kindBlurb: Record<PuzzleKind, string> = {
   colors: 'tap the ink, not the word',
   scramble: 'unjumble the word',
   shake: 'shake the phone',
+  steps: 'get up and walk',
+  squats: 'phone to chest, squat',
+  jumps: 'jump on the spot',
 };
 
 /**
@@ -128,6 +134,27 @@ export function KindIcon({ kind, size: s = 48 }: { kind: PuzzleKind; size?: numb
           <Rect x={37} y={22} width={26} height={30} rx={7} fill={fixed.volt} stroke={ink} strokeWidth={sw} transform="rotate(8 50 37)" />
           <Rect x={66} y={34} width={26} height={30} rx={7} fill="#fff" stroke={ink} strokeWidth={sw} transform="rotate(-4 79 49)" />
           <Path d="M24 80h52" stroke={ink} strokeWidth={sw} strokeLinecap="round" />
+        </>
+      )}
+      {kind === 'steps' && (
+        <>
+          <Path d="M20 62c-2-14 2-30 12-30s12 14 8 26-4 18-12 18-7-6-8-14z" fill="#fff" stroke={ink} strokeWidth={sw} strokeLinejoin="round" transform="rotate(-10 30 58)" />
+          <Path d="M58 46c-2-14 2-30 12-30s12 14 8 26-4 18-12 18-7-6-8-14z" fill={fixed.volt} stroke={ink} strokeWidth={sw} strokeLinejoin="round" transform="rotate(10 68 42)" />
+        </>
+      )}
+      {kind === 'jumps' && (
+        <>
+          <Circle cx={50} cy={14} r={9} fill="#fff" stroke={ink} strokeWidth={sw} />
+          <Path d="M50 24v26M50 50l-14 16M50 50l14 16M30 34l20 6 20-6" stroke={ink} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <Path d="M28 86h44" stroke={fixed.volt} strokeWidth={sw} strokeLinecap="round" />
+          <Path d="M18 72l-6 6M82 72l6 6" stroke={ink} strokeWidth={5} strokeLinecap="round" />
+        </>
+      )}
+      {kind === 'squats' && (
+        <>
+          <Circle cx={50} cy={18} r={10} fill="#fff" stroke={ink} strokeWidth={sw} />
+          <Path d="M50 30v24M50 54l-16 10 6 20M50 54l16 10-6 20M32 40h36" stroke={ink} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <Path d="M84 30v36M76 58l8 8 8-8" stroke={fixed.volt} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" fill="none" />
         </>
       )}
       {kind === 'shake' && (

@@ -5,7 +5,7 @@
 // app target. The stop / open intents must be in the app target for AlarmKit to find and run them.
 //
 // Puzzle enforcement: iOS 26.1+ always shows a system Stop control. Stopping an alarm that needs a
-// puzzle re-arms a "nag" alarm 7 seconds later, and keeps doing so until the app reports it solved.
+// puzzle re-arms a "nag" alarm 7 seconds later, and keeps doing so until the app reports it handled.
 
 internal import ExpoModulesCore
 import Foundation
@@ -128,7 +128,7 @@ enum AlarmEngine {
     let button = AlarmButton(
       text: item.requirePuzzle ? "Solve" : "Open",
       textColor: .black,
-      systemImageName: item.requirePuzzle ? "puzzlepiece.fill" : "arrow.up.forward.app"
+      systemImageName: item.requirePuzzle ? "zzz" : "arrow.up.forward.app"
     )
     let title = LocalizedStringResource(stringLiteral: item.title)
     let alert: AlarmPresentation.Alert
@@ -262,14 +262,11 @@ enum AlarmEngine {
     try? AlarmManager.shared.stop(id: id)
     guard let item = AlarmBook.shared.withItems({ $0[alarmID] }) else { return }
     let ring = LiveRing(alarmId: item.alarmId, fireAt: item.fireAt, snoozesLeft: item.snoozesLeft)
-    if item.requirePuzzle {
-      AlarmBook.shared.withLive { $0[item.alarmId] = ring }
-      await armNag(ring, after: openingApp ? nagWhileOpen : nagAfterStop)
-    } else if openingApp {
-      AlarmBook.shared.withLive { $0[item.alarmId] = ring }
-    } else {
-      AlarmBook.shared.pushStop(ring) // plain alarm, stopped: tell JS it's handled
-    }
+    // Every alarm, puzzle or not, is only over once it's handled on the app's ringing screen
+    // (solve / stop, snooze, or snooze until). The system Stop just quiets it for a moment: the nag
+    // rings it again until the app opens.
+    AlarmBook.shared.withLive { $0[item.alarmId] = ring }
+    await armNag(ring, after: openingApp ? nagWhileOpen : nagAfterStop)
   }
 }
 
@@ -279,6 +276,9 @@ enum AlarmEngine {
 struct StopUpHypeAlarmIntent: LiveActivityIntent {
   static let title: LocalizedStringResource = "Stop Alarm"
   static let isDiscoverable = false
+  // Runs in the background first (so the nag is always armed, even if the phone stays locked),
+  // then asks to bring the app forward: after unlocking, the ringing screen is waiting.
+  static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
 
   @Parameter(title: "Alarm ID") var alarmID: String
 
@@ -287,6 +287,7 @@ struct StopUpHypeAlarmIntent: LiveActivityIntent {
 
   func perform() async throws -> some IntentResult {
     await AlarmEngine.handleAlertAction(alarmID: alarmID, openingApp: false)
+    try? await continueInForeground(alwaysConfirm: false)
     return .result()
   }
 }

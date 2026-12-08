@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { contentColumn, PrimaryButton, SecondaryButton, Txt } from '@/components/primitives';
+import { contentColumn, PrimaryButton, SecondaryButton, Squish, Txt } from '@/components/primitives';
 import { VoltBlob } from '@/components/stickers';
 import { maxScale, numeric, useTheme } from '@/theme/theme';
-import { layout, size, space } from '@/theme/tokens';
+import { layout, radius, size, space } from '@/theme/tokens';
+import { snoozeChoices } from '@/alarms/alarmStore';
 import { splitTime } from '@/alarms/format';
 import { useNow } from '@/hooks/useNow';
 import type { RingController, RingSnapshot } from './ringController';
@@ -19,6 +21,7 @@ const BLOB_MAX = 360;
 export function RingingScreen({ ctl, snap }: { ctl: RingController; snap: RingSnapshot }) {
   const { c } = useTheme();
   const now = useNow();
+  const [picking, setPicking] = useState(false);
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { time, period, spoken } = splitTime(now);
@@ -75,7 +78,35 @@ export function RingingScreen({ ctl, snap }: { ctl: RingController; snap: RingSn
     <View style={styles.actions}>
       <PrimaryButton label={ctl.alarm.requirePuzzle ? 'Solve to stop' : 'Stop'} onPress={() => ctl.beginPuzzle()} />
       {snap.snooze.canSnooze ? (
-        <SecondaryButton label={snap.snooze.buttonLabel} onPress={() => ctl.snoozeNow()} />
+        <>
+          {/* The alarm's own snooze length: one tap. */}
+          <SecondaryButton label={snap.snooze.buttonLabel} onPress={() => ctl.snoozeNow()} />
+          {/* Any other length, each showing when it rings again. */}
+          {picking ? (
+            <View style={styles.snoozeRow}>
+              {snoozeChoices(ctl.alarm.snoozeMinutes).map((m) => {
+                const at = splitTime(new Date(now.getTime() + m * 60_000));
+                return (
+                  <Squish
+                    key={m}
+                    onPress={() => ctl.snoozeNow(m)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Snooze until ${at.spoken}, ${m} minutes`}
+                    outerStyle={styles.snoozeSlot}
+                    style={[styles.snoozeButton, { backgroundColor: c.surfaceRaised }]}
+                  >
+                    <Txt variant="headline" style={styles.tabular} numberOfLines={1} adjustsFontSizeToFit>{at.time}</Txt>
+                    <Txt variant="footnote" color={c.textSecondary}>{m} min</Txt>
+                  </Squish>
+                );
+              })}
+            </View>
+          ) : (
+            <Squish onPress={() => setPicking(true)} accessibilityRole="button" accessibilityHint="Shows other snooze lengths" style={styles.noSnooze}>
+              <Txt variant="button" color={c.textSecondary}>Snooze until…</Txt>
+            </Squish>
+          )}
+        </>
       ) : (
         <View style={styles.noSnooze}>
           <Txt variant="subheadline" color={c.textTertiary}>
@@ -123,4 +154,8 @@ const styles = StyleSheet.create({
   blobCenter: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   actions: { gap: space.sm },
   noSnooze: { minHeight: size.button, alignItems: 'center', justifyContent: 'center' },
+  snoozeRow: { flexDirection: 'row', gap: space.xs },
+  snoozeSlot: { flex: 1 },
+  snoozeButton: { minHeight: size.button, paddingHorizontal: space.xxs, borderRadius: radius.md, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
+  tabular: { fontVariant: ['tabular-nums'] },
 });

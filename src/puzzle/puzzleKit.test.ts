@@ -6,6 +6,9 @@ import {
   PuzzleKind,
   ShakeDetector,
   shakeTarget,
+  normalizeMoves,
+  MOVE_RANGE,
+  moveTarget,
   WORDS,
   Difficulty,
   PuzzleSession,
@@ -28,6 +31,11 @@ import {
   nextKind,
   normalizeKinds,
   PHRASES,
+  SquatHeightCounter,
+  JumpDetector,
+  squatTargetFrom,
+  SQUAT_DEPTH_RANGE,
+  SQUAT_DEPTH_SHARE,
 } from './puzzleKit';
 
 describe('math generator', () => {
@@ -313,31 +321,51 @@ describe('puzzle session', () => {
     expect(s.tapped).toEqual([]);
   });
 
-  it('shake counts up to the target', () => {
+  it('shake counts up to the target, in one go whatever the rounds', () => {
     const s = session('shake', 'easy', 2);
+    expect(s.totalRounds).toBe(1);
     for (let i = 1; i < shakeTarget.easy; i++) expect(s.shake()).toBe('progress');
-    expect(s.shake()).toBe('roundComplete');
-    expect(s.shakes).toBe(0);
+    expect(s.shake()).toBe('solved');
   });
 
   it('shake becomes math without an accelerometer', () => {
     expect(new PuzzleSession(makeConfig('shake', 'easy', 1), { noMotion: true }).kind).toBe('math');
   });
 
-  it('rounds are clamped to 1…5', () => {
-    expect(makeConfig('math', 'easy', 0).rounds).toBe(1);
-    expect(makeConfig('math', 'easy', 99).rounds).toBe(5);
+  it('movement uses the custom count when one is set', () => {
+    const config = { ...makeConfig(['steps', 'squats', 'shake'], 'hard', 3), moves: { steps: 40, squats: 12 } };
+    expect(new PuzzleSession(config, { kind: 'steps' }).puzzle).toEqual({ kind: 'steps', problem: { target: 40 } });
+    expect(new PuzzleSession(config, { kind: 'squats' }).puzzle).toEqual({ kind: 'squats', problem: { target: 12 } });
+    expect(new PuzzleSession(config, { kind: 'shake' }).puzzle).toEqual({ kind: 'shake', problem: { target: shakeTarget.hard } });
   });
 
-  it('ignores input after solved', () => {
-    const s = session('phrase', 'easy', 1);
-    if (s.puzzle.kind !== 'phrase') throw new Error();
-    for (const line of s.puzzle.problem.phrases) s.submitText(line);
-    expect(s.submitText(s.puzzle.problem.phrases[0])).toBe('wrong');
+  it('steps count the running total from the step counter', () => {
+    const s = new PuzzleSession({ ...makeConfig('steps', 'easy', 1), moves: { steps: 30 } });
+    expect(s.setReps('steps', 12)).toBe('progress');
+    expect(s.setReps('steps', 10)).toBe('progress'); // an older total never goes backwards
+    expect(s.shakes).toBe(12);
+    expect(s.rep('squats')).toBe('wrong');
+    expect(s.setReps('steps', 31)).toBe('solved');
   });
-});
 
-describe('new puzzle generators', () => {
+  it('squats count one at a time', () => {
+    const s = new PuzzleSession({ ...makeConfig('squats', 'easy', 1), moves: { squats: 5 } });
+    for (let i = 1; i < 5; i++) expect(s.rep('squats')).toBe('progress');
+    expect(s.rep('squats')).toBe('solved');
+  });
+
+  it('steps drop out without a step counter, squats without an accelerometer', () => {
+    expect(new PuzzleSession(makeConfig(['steps', 'math'], 'easy', 1), { noSteps: true }).kinds).toEqual(['math']);
+    expect(new PuzzleSession(makeConfig(['squats', 'steps'], 'easy', 1), { noMotion: true }).kinds).toEqual(['steps']);
+  });
+
+  it('custom counts are kept within range', () => {
+    expect(normalizeMoves({ steps: 5, squats: 999, shake: 'x' })).toEqual({ steps: MOVE_RANGE.steps.min, squats: MOVE_RANGE.squats.max });
+    expect(normalizeMoves(null)).toBeUndefined();
+    expect(moveTarget('steps', 'medium')).toBe(30);
+    expect(moveTarget('squats', 'medium')).toBe(10);
+  });
+
   it('colors: word never matches ink, ink is always a button', () => {
     for (let seed = 1; seed <= 50; seed++) {
       for (const d of DIFFICULTIES) {
@@ -350,6 +378,18 @@ describe('new puzzle generators', () => {
         }
       }
     }
+  });
+
+  it('ignores input after solved', () => {
+    const s = session('phrase', 'easy', 1);
+    if (s.puzzle.kind !== 'phrase') throw new Error();
+    for (const line of s.puzzle.problem.phrases) s.submitText(line);
+    expect(s.submitText(s.puzzle.problem.phrases[0])).toBe('wrong');
+  });
+
+  it('rounds are clamped to 1…5', () => {
+    expect(makeConfig('math', 'easy', 0).rounds).toBe(1);
+    expect(makeConfig('math', 'easy', 99).rounds).toBe(5);
   });
 
   it('scramble: letters are a real shuffle of the word', () => {
@@ -369,6 +409,91 @@ describe('new puzzle generators', () => {
     expect(d.sample(2, 0, 1, 100)).toBe(true);
     expect(d.sample(2, 0, 1, 150)).toBe(false); // too soon
     expect(d.sample(2, 0, 1, 100 + ShakeDetector.minGapMs)).toBe(true);
+  });
+
+  describe('jumps', () => {
+    /** Feeds a jump at 50 Hz: standing (1 g), `airMs` weightless, then a `landG` landing. */
+    const jump = (d: JumpDetector, t0: number, airMs: number, landG = 2.5) => {
+      let hits = 0;
+      let t = t0;
+      const at = (g: number) => (hits += d.sample(0, g, 0, (t += 20)) ? 1 : 0);
+      for (let i = 0; i < 10; i++) at(1);
+      for (let i = 0; i < airMs / 20; i++) at(0.1);
+      at(landG);
+      for (let i = 0; i < 10; i++) at(1);
+      return hits;
+    };
+
+    it('counts a jump: weightless, then a landing', () => {
+      const d = new JumpDetector();
+      expect(jump(d, 0, 300)).toBe(1);
+      expect(jump(d, 2000, 200)).toBe(1);
+    });
+
+    it('ignores waving the phone: jolts without being weightless', () => {
+      const d = new JumpDetector();
+      let hits = 0;
+      for (let t = 0; t < 3000; t += 20) hits += d.sample(0, 1 + 1.5 * Math.sin(t / 60), 0, t) ? 1 : 0;
+      expect(hits).toBe(0);
+    });
+
+    it('needs a real moment in the air and a real landing', () => {
+      expect(jump(new JumpDetector(), 0, 40)).toBe(0); // too short to be a jump
+      expect(jump(new JumpDetector(), 0, 300, 1.3)).toBe(0); // no landing
+    });
+
+    it('uses the jump count, and drops out without motion sensors', () => {
+      expect(new PuzzleSession({ ...makeConfig('jumps', 'easy', 2), moves: { jumps: 15 } }).puzzle).toEqual({ kind: 'jumps', problem: { target: 15 } });
+      expect(new PuzzleSession(makeConfig(['jumps', 'math'], 'easy', 1), { noMotion: true }).kinds).toEqual(['math']);
+    });
+  });
+
+  describe('squats by height', () => {
+    /** Feeds barometer readings once a second: [metres below standing], starting at `t`. */
+    const feed = (c: SquatHeightCounter, drops: number[], t0 = 0, standingM = 12) =>
+      drops.map((d, i) => c.sample(standingM - d, t0 + i * 1000)).filter(Boolean).length;
+
+    it('counts when the phone drops to the set height, once per squat', () => {
+      const c = new SquatHeightCounter(0.25);
+      expect(feed(c, [0, 0.02, 0.12, 0.3, 0.31, 0.05, 0, 0.28, 0.3, 0.02])).toBe(2);
+    });
+
+    it('does not count a squat that is not deep enough', () => {
+      expect(feed(new SquatHeightCounter(0.25), [0, 0.1, 0.18, 0.2, 0.05, 0])).toBe(0);
+    });
+
+    it('needs standing back up before the next one counts', () => {
+      // Bobbing near the bottom is one squat, not several.
+      expect(feed(new SquatHeightCounter(0.25), [0, 0.3, 0.2, 0.3, 0.18, 0.3, 0])).toBe(1);
+    });
+
+    it('follows slow pressure drift while standing', () => {
+      const c = new SquatHeightCounter(0.25);
+      // Pressure drift lowers the reading 15 cm over a minute while standing: no squat counted.
+      const drift = Array.from({ length: 60 }, (_, i) => 0.15 * (i / 59));
+      expect(feed(c, drift)).toBe(0);
+      // Then a real 30 cm squat from the drifted standing height still counts.
+      expect(feed(c, [0.15, 0.45, 0.46, 0.15], 60000)).toBe(1);
+    });
+
+    it('says stand still, then go down, keep going, counted, and go down again', () => {
+      const c = new SquatHeightCounter(0.25);
+      const at = (d: number, t: number) => (c.sample(12 - d, t), c.stage);
+      expect(at(0, 0)).toBe('settling');
+      expect(at(0, 1000)).toBe('settling');
+      expect(at(0, 2000)).toBe('go');
+      expect(at(0.15, 3000)).toBe('down');
+      expect(at(0.3, 4000)).toBe('counted');
+      expect(at(0.2, 5000)).toBe('counted'); // still down: stand up first
+      expect(at(0, 6000)).toBe('go');
+    });
+
+    it('sets the target from calibration with room for error, within limits', () => {
+      expect(squatTargetFrom([0.4, 0.42, 0.38])).toBeCloseTo(0.4 * SQUAT_DEPTH_SHARE);
+      expect(squatTargetFrom([0.4, 0.05, 0.41])).toBeCloseTo(0.4 * SQUAT_DEPTH_SHARE); // one odd squat ignored
+      expect(squatTargetFrom([0.1, 0.1, 0.1])).toBe(SQUAT_DEPTH_RANGE.min);
+      expect(squatTargetFrom([1, 1, 1])).toBe(SQUAT_DEPTH_RANGE.max);
+    });
   });
 });
 
